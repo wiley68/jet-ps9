@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PrestaShop\Module\CreditJet\Form;
 
+use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use PrestaShopBundle\Form\Admin\Type\TranslatorAwareType;
 use PrestaShopBundle\Form\Admin\Type\SwitchType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -77,7 +78,7 @@ class CreditJetConfigurationType extends TranslatorAwareType
                     '1.20%' => 1.20,
                     '1.40%' => 1.40,
                 ],
-                'empty_data' => 1.40,
+                'empty_data' => JetFinancialRules::DEFAULT_REGULAR_RATE,
             ])
 
             ->add('jet_vnoski_default', ChoiceType::class, [
@@ -96,7 +97,7 @@ class CreditJetConfigurationType extends TranslatorAwareType
                     $this->trans('30 months', 'Modules.Creditjet.Admin') => 30,
                     $this->trans('36 months', 'Modules.Creditjet.Admin') => 36,
                 ],
-                'empty_data' => 12,
+                'empty_data' => JetFinancialRules::DEFAULT_TERM,
             ])
 
             ->add('jet_cart_show', SwitchType::class, [
@@ -130,7 +131,7 @@ class CreditJetConfigurationType extends TranslatorAwareType
                     '1.20%' => 1.20,
                     '1.40%' => 1.40,
                 ],
-                'empty_data' => 1.00,
+                'empty_data' => JetFinancialRules::DEFAULT_CARD_RATE,
             ])
 
             ->add('jet_count', TextType::class, [
@@ -174,23 +175,7 @@ class CreditJetConfigurationType extends TranslatorAwareType
                     'Modules.Creditjet.Admin'
                 ),
                 'required'   => true,
-                'empty_data' => 150,
-            ])
-
-            ->add('jet_eur', ChoiceType::class, [
-                'label'      => $this->trans('Currency operation mode selection', 'Modules.Creditjet.Admin'),
-                'help'       => $this->trans(
-                    'Currency operation mode selection. Option to display in euro or leva. Sending requests in euro or leva with currency conversion if necessary',
-                    'Modules.Creditjet.Admin'
-                ),
-                'required'   => true,
-                'choices'    => [
-                    $this->trans('Single visualization in leva and sending requests in leva', 'Modules.Creditjet.Admin') => 0,
-                    $this->trans('Double visualization leva/euro and sending requests in leva', 'Modules.Creditjet.Admin') => 1,
-                    $this->trans('Double visualization euro/leva and sending requests in euro', 'Modules.Creditjet.Admin') => 2,
-                    $this->trans('Single visualization in euro and sending requests in euro', 'Modules.Creditjet.Admin') => 3,
-                ],
-                'empty_data' => 0,
+                'empty_data' => \Creditjet::JET_MINPRICE,
             ]);
     }
 }

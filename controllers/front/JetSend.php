@@ -1,5 +1,7 @@
 <?php
 
+use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
+
 /**
  * CreditJet Send Front Controller
  *
@@ -56,28 +58,47 @@ class CreditJetJetSendModuleFrontController extends ModuleFrontController
             die('CSRF protection - invalid token');
         }
 
+        $eurCurrencyId = Creditjet::getEurCurrencyId($this->context);
+        if ($eurCurrencyId === null) {
+            Creditjet::rejectFinancing('non_eur_currency');
+        }
+
         parent::initContent();
 
         $json = [];
 
         if (!empty((string)Tools::getValue('jet_lname'))) die();
-        $jet_priceall = filter_var(Tools::getValue('jet_priceall', 0.00), FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
-        $jet_vnoski = filter_var(Tools::getValue('jet_vnoski', (int)Configuration::get("JET_VNOSKI_DEFAULT")), FILTER_SANITIZE_NUMBER_INT);
-        $jet_vnoska = filter_var(Tools::getValue('jet_vnoska', 0.00), FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
-        $jet_parva = filter_var(Tools::getValue('jet_parva', 0.00), FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
-        $jet_total_credit_price = filter_var(Tools::getValue('jet_total_credit_price', 0.00), FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
-        $jet_obshto = filter_var(Tools::getValue('jet_obshto', 0.00), FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
-        $jet_gpr = filter_var(Tools::getValue('jet_gpr', 0.00), FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
-        $jet_glp = filter_var(Tools::getValue('jet_glp', 0.00), FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
+        $jet_vnoski = Tools::getValue('jet_vnoski', Configuration::get("JET_VNOSKI_DEFAULT"));
+        $jet_vnoska = Tools::getValue('jet_vnoska', 0.00);
+        $jet_parva = Tools::getValue('jet_parva', 0.00);
         $jet_name = filter_var(Tools::getValue('jet_name', ' - '), FILTER_SANITIZE_SPECIAL_CHARS);
         $jet_lastname = filter_var(Tools::getValue('jet_lastname', ' - '), FILTER_SANITIZE_SPECIAL_CHARS);
         $jet_egn = filter_var(Tools::getValue('jet_egn', ' - '), FILTER_SANITIZE_SPECIAL_CHARS);
         $jet_email = filter_var(Tools::getValue('jet_email', ' - '), FILTER_SANITIZE_EMAIL);
         $jet_phone = filter_var(Tools::getValue('jet_phone', ' - '), FILTER_SANITIZE_SPECIAL_CHARS);
-        $jet_card = filter_var(Tools::getValue('jet_card', 0), FILTER_SANITIZE_NUMBER_INT);
-        $jet_product_id = filter_var(Tools::getValue('jet_product_id', 0), FILTER_SANITIZE_NUMBER_INT);
-        $jet_quantity = filter_var(Tools::getValue('jet_quantity', 1), FILTER_SANITIZE_NUMBER_INT);
-        $jet_product_attribute_id = filter_var(Tools::getValue('jet_product_attribute_id', 0), FILTER_SANITIZE_NUMBER_INT);
+        $jet_card = Tools::getValue('jet_card', 0);
+        $jet_product_id = (int) filter_var(Tools::getValue('jet_product_id', 0), FILTER_VALIDATE_INT);
+        $jet_quantity = (int) filter_var(Tools::getValue('jet_quantity', 1), FILTER_VALIDATE_INT);
+        $jet_product_attribute_id = filter_var(Tools::getValue('jet_product_attribute_id', 0), FILTER_VALIDATE_INT);
+        $jet_priceall = $jet_product_attribute_id === false ? null : Creditjet::getProductAmount(
+            $this->context,
+            $jet_product_id,
+            $jet_product_attribute_id,
+            $jet_quantity
+        );
+        if ($jet_priceall === null || !Creditjet::matchesPrice(Tools::getValue('jet_priceall'), $jet_priceall)) {
+            Creditjet::rejectFinancing('stale_financial_values');
+        }
+
+        try {
+            $jet_card = JetFinancialRules::card($jet_card);
+            JetFinancialRules::validateSubmission($jet_priceall, $jet_parva, $jet_vnoski, $jet_vnoska, (string) $jet_product_id, $jet_card);
+        } catch (DomainException $error) {
+            Creditjet::rejectFinancing($error->getMessage(), ['message' => JetFinancialRules::message($error->getMessage())]);
+        }
+        $jet_vnoski = filter_var($jet_vnoski, FILTER_SANITIZE_NUMBER_INT);
+        $jet_vnoska = filter_var($jet_vnoska, FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
+        $jet_parva = filter_var($jet_parva, FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
 
         $product = new Product($jet_product_id, false, $this->context->language->id);
         $product_c_id = (int)$product->id_category_default;
@@ -111,24 +132,6 @@ class CreditJetJetSendModuleFrontController extends ModuleFrontController
             $jet_product_vp = '';
         }
         $jet_product_vp = substr($jet_product_vp, 0, -2);
-
-        $jet_eur = (int)Configuration::get("JET_EUR");
-        $jet_sign = 'лева';
-        $jet_order_currency = 'BGN';
-        switch ($jet_eur) {
-            case 0:
-                $jet_sign = 'лева';
-                break;
-            case 1:
-                $jet_sign = 'лева';
-                break;
-            case 2:
-                $jet_sign = 'евро';
-                break;
-            case 3:
-                $jet_sign = 'евро';
-                break;
-        }
 
         $jet_name = Creditjet::sanitizeBankField($jet_name);
         $jet_lastname = Creditjet::sanitizeBankField($jet_lastname);
@@ -245,18 +248,21 @@ class CreditJetJetSendModuleFrontController extends ModuleFrontController
                 $cart->id_customer = (int)$jetCustomer->id;
                 $cart->id_address_delivery = (int)$jetCustomer->getAddresses($this->context->language->id)[0]['id_address'];
                 $cart->id_address_invoice = (int)$jetCustomer->getAddresses($this->context->language->id)[0]['id_address'];
-                $cart->id_currency = (int)Currency::getIdByIsoCode($jet_order_currency);
+                $cart->id_currency = $eurCurrencyId;
+                $cart->id_shop = (int) $this->context->shop->id;
+                $cart->id_shop_group = (int) $this->context->shop->id_shop_group;
                 $cart->id_carrier = 1;
                 $cart->recyclable = 0;
                 $cart->gift = 0;
-                $cart->add();
+                if (!$cart->add() || Creditjet::getEurCartCurrencyId($this->context, $cart) !== $eurCurrencyId) {
+                    Creditjet::rejectFinancing('non_eur_order_currency');
+                }
 
                 $product = new Product($jet_product_id);
                 $cart->updateQty($jet_quantity, (int)$product->id, $jet_product_attribute_id);
 
                 $this->context->cart = $cart;
                 $this->context->customer = $jetCustomer;
-                $this->context->currency = new Currency($cart->id_currency);
                 $this->context->language = new Language($cart->id_lang);
                 $this->context->country = new Country($this->context->country->id);
 
@@ -273,14 +279,14 @@ class CreditJetJetSendModuleFrontController extends ModuleFrontController
                     $jet_card == 1 ? $payment_module->displayName_card : $payment_module->displayName,
                     null,
                     [],
-                    (int)$cart->id_currency,
+                    $eurCurrencyId,
                     false,
                     $jetCustomer->secure_key
                 );
 
                 $order = Order::getByCartId((int)$cart->id);
-                if (!$order) {
-                    $json['success'] = 'error_order_not_created';
+                if (!$order || (int) $order->id_currency !== $eurCurrencyId) {
+                    Creditjet::rejectFinancing('non_eur_order_currency');
                 }
             }
 

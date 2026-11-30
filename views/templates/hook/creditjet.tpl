@@ -1,5 +1,4 @@
 <div id="jet-product-button-container" class="creditjet-product-button-scope" style="padding-top:{$jet_gap}px;">
-    <input type="hidden" id="jet_price" value="{$jet_price}" />
     <input type="hidden" id="jet_product_id" value="{$jet_id_product}" />
     <input type="hidden" id="jet_card_in" value="{$jet_card_in}" />
     <input type="hidden" id="jet_static_token" value="{$static_token}" />
@@ -27,15 +26,7 @@
         {if $is_vnoska == 1}
             <tr>
                 <td class="jet_button_table">
-                    {if $jet_sign_second == ''}
                         <p><span id="jet_vnoski_text"></span> x <span id="jet_vnoska"></span> {$jet_sign}</p>
-                    {else}
-                        <p>
-                            <span id="jet_vnoski_text"></span> x <span id="jet_vnoska"></span> {$jet_sign}<br />
-                            <span style="font-size:75%;font-weight:400;">(<span id="jet_vnoska_second"></span>
-                                {$jet_sign_second})</span>
-                        </p>
-                    {/if}
                 </td>
             </tr>
         {/if}
@@ -52,15 +43,7 @@
             {if $is_vnoska == 1}
                 <tr>
                     <td class="jet_button_table">
-                        {if $jet_sign_second == ''}
                             <p><span id="jet_vnoski_text_card"></span> x <span id="jet_vnoska_card"></span> {$jet_sign}</p>
-                        {else}
-                            <p>
-                                <span id="jet_vnoski_text_card"></span> x <span id="jet_vnoska_card"></span> {$jet_sign}<br />
-                                <span style="font-size:75%;font-weight:400;">(<span id="jet_vnoska_card_second"></span>
-                                    {$jet_sign_second})</span>
-                            </p>
-                        {/if}
                     </td>
                 </tr>
             {/if}
@@ -75,40 +58,26 @@
                 <div class="{$jet_Mask}">
 
                     <div id="jet_step_1">
+                        <p id="jet_financial_message" role="status" hidden></p>
                         <div class="jet_row">
                             <div class="{$jet_column_left}">
                                 Първоначална вноска ({$jet_sign})
                             </div>
                             <div class="{$jet_column_right}">
-                                <input class="jet_input_text_active" type="number" min="0" id="jet_parva" value=0 />
+                                <input class="jet_input_text_active" type="number" min="0" step="0.01" id="jet_parva" value=0 />
                                 <button type="button" id="btn_preizcisli"
                                     class="jet_button_preizcisli">Преизчисли</button>
                             </div>
                         </div>
                         <div class="jet_row">
                             <div class="{$jet_column_left}">
-                                {if $jet_sign_second == ''}
                                     Цена на стоките ({$jet_sign})
-                                {else}
-                                    Цена на стоките ({$jet_sign}
-                                    <span
-                                        style='font-size:60%;font-weight:400;height:16px;'>&nbsp;/&nbsp;{$jet_sign_second}</span>)
-                                {/if}
                             </div>
                             <div class="jet_column_right">
-                                {if $jet_eur == 0 or $jet_eur == 3}
                                     <div class="jet_input_text jet_disable">
                                         <div><span id="jet_priceall"></span></div>
                                         <div></div>
                                     </div>
-                                {else}
-                                    <div class="jet_input_text jet_disable">
-                                        <div><span id="jet_priceall"></span></div>
-                                        <div>
-                                            <span>/</span><span id="jet_priceall_second"></span>
-                                        </div>
-                                    </div>
-                                {/if}
                             </div>
                         </div>
                         <div class="jet_row">
@@ -132,54 +101,24 @@
                         </div>
                         <div class="jet_row">
                             <div class="{$jet_column_left}">
-                                {if $jet_sign_second == ''}
                                     {$obshto_credit_text} ({$jet_sign})
-                                {else}
-                                    {$obshto_credit_text} ({$jet_sign}
-                                    <span
-                                        style='font-size:60%;font-weight:400;height:16px;'>&nbsp;/&nbsp;{$jet_sign_second}</span>)
-                                {/if}
                             </div>
                             <div class="jet_column_right">
-                                {if $jet_eur == 0 or $jet_eur == 3}
                                     <div class="jet_input_text jet_disable">
                                         <div><span id="jet_total_credit_price"></span></div>
                                         <div></div>
                                     </div>
-                                {else}
-                                    <div class="jet_input_text jet_disable">
-                                        <div><span id="jet_total_credit_price"></span></div>
-                                        <div>
-                                            <span>/</span><span id="jet_total_credit_price_second"></span>
-                                        </div>
-                                    </div>
-                                {/if}
                             </div>
                         </div>
                         <div class="jet_row">
                             <div class="{$jet_column_left}">
-                                {if $jet_sign_second == ''}
                                     Месечна вноска ({$jet_sign})
-                                {else}
-                                    Месечна вноска ({$jet_sign}
-                                    <span
-                                        style='font-size:60%;font-weight:400;height:16px;'>&nbsp;/&nbsp;{$jet_sign_second}</span>)
-                                {/if}
                             </div>
                             <div class="jet_column_right">
-                                {if $jet_eur == 0 or $jet_eur == 3}
                                     <div class="jet_input_text jet_disable">
                                         <div><span id="jet_vnoska_popup"></span></div>
                                         <div></div>
                                     </div>
-                                {else}
-                                    <div class="jet_input_text jet_disable">
-                                        <div><span id="jet_vnoska_popup"></span></div>
-                                        <div>
-                                            <span>/</span><span id="jet_vnoska_popup_second"></span>
-                                        </div>
-                                    </div>
-                                {/if}
                             </div>
                         </div>
                         <div class="jet_row">
@@ -206,28 +145,13 @@
                         </div>
                         <div class="jet_row">
                             <div class="{$jet_column_left}">
-                                {if $jet_sign_second == ''}
                                     {$obshto_plashtania} ({$jet_sign})
-                                {else}
-                                    {$obshto_plashtania} ({$jet_sign}
-                                    <span
-                                        style='font-size:60%;font-weight:400;height:16px;'>&nbsp;/&nbsp;{$jet_sign_second}</span>)
-                                {/if}
                             </div>
                             <div class="jet_column_right">
-                                {if $jet_eur == 0 or $jet_eur == 3}
                                     <div class="jet_input_text jet_disable">
                                         <div><span id="jet_obshto"></span></div>
                                         <div></div>
                                     </div>
-                                {else}
-                                    <div class="jet_input_text jet_disable">
-                                        <div><span id="jet_obshto"></span></div>
-                                        <div>
-                                            <span>/</span><span id="jet_obshto_second"></span>
-                                        </div>
-                                    </div>
-                                {/if}
                             </div>
                         </div>
                         <div class="jet_hr"></div>

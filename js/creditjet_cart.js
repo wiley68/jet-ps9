@@ -1,7 +1,6 @@
 jQuery(document).ready(function ($) {
   let card;
   card = 0;
-  const JET_EUR_BGN_RATE = 1.95583;
   let jetCartRefreshObserver = null;
   let jetCartRefreshTimer = null;
   let jetObservedCartRoot = null;
@@ -37,19 +36,9 @@ jQuery(document).ready(function ($) {
       });
 
       $("#buy_jetcredit").on("click", function (event) {
-        let _taxa = parseFloat($("#jet_vnoska_popup").text());
-        if (card == 1 && $("#jet_vnoska_popup").length !== 0) {
-          _taxa = parseFloat($("#jet_vnoska_popup").text());
-        }
-        if (_taxa >= 20) {
+        if (quoteEligible) {
           $("#jet_step_1").css("display", "none");
           $("#jet_step_2").css("display", "block");
-        } else {
-          $("#jet_alert_overlay").addClass("show");
-          jetShowCustomAlert(
-            "Месечната вноска трябва да надхвърля сумата от 20 лв.!",
-            false,
-          );
         }
       });
 
@@ -75,7 +64,7 @@ jQuery(document).ready(function ($) {
       });
 
       $("#buy2_jetcredit").on("click", function (event) {
-        if (checkForm()) {
+        if (quoteEligible && checkForm()) {
           jetSend();
         }
       });
@@ -90,101 +79,74 @@ jQuery(document).ready(function ($) {
     }
   };
 
+  let quoteRevision = 0;
+  let quoteEligible = false;
+
+  const invalidateQuote = () => {
+    ++quoteRevision;
+    quoteEligible = false;
+    changeBtnJetcredit();
+    changeBtnJetcreditBuy();
+  };
+
   const jetCalculate = () => {
-    const jetPriceall = parseFloat($("#jet_price").val());
-    jetHideOptions401();
-    jetHideOptions601();
-    if (jetPriceall >= 401) {
-      jetShowOptions401();
+    if (!$("#jet_static_token").length) {
+      return;
     }
-    if (jetPriceall >= 601) {
-      jetShowOptions601();
-    }
-
-    if (
-      $("#jet_parva").val().trim() == "" ||
-      parseFloat($("#jet_parva").val()) < jetPriceall
-    ) {
-      $.ajax({
-        url:
-          prestashop.urls.base_url +
-          "index.php?fc=module&module=creditjet&controller=JetCalculate&jet_token=" +
-          $("#jet_static_token").val(),
-        type: "POST",
-        dataType: "json",
-        data: {
-          jet_priceall: jetPriceall.toFixed(2),
-          jet_parva: parseFloat($("#jet_parva").val()).toFixed(2),
-          jet_vnoski: parseInt($("#jet_vnoski").val()),
-          jet_product_id: $("#jet_products_id").val(),
-        },
-        success: function (json) {
-          if (json.success === "success") {
-            if (json.jet_show_button) {
-              $("#jet-product-button-container").show();
-            } else {
-              $("#jet-product-button-container").hide();
-            }
-            if ($("#jet_vnoska").length !== 0) {
-              $("#jet_vnoska").text(json.jet_vnoska);
-              if ($("#jet_vnoska_second").length !== 0)
-                $("#jet_vnoska_second").text(json.jet_vnoska_second);
-              $("#jet_vnoski_text").text(parseInt($("#jet_vnoski").val()));
-            }
-            $("#jet_priceall").text(json.jet_priceall);
-            if ($("#jet_priceall_second").length !== 0)
-              $("#jet_priceall_second").text(json.jet_priceall_second);
-            $("#jet_total_credit_price").text(json.jet_total_credit_price);
-            if ($("#jet_total_credit_price_second").length !== 0)
-              $("#jet_total_credit_price_second").text(
-                json.jet_total_credit_price_second,
-              );
-            $("#jet_vnoska_popup").text(json.jet_vnoska);
-            if ($("#jet_vnoska_popup_second").length !== 0)
-              $("#jet_vnoska_popup_second").text(json.jet_vnoska_second);
-            $("#jet_gpr").text(json.jet_gpr);
-            $("#jet_glp").text(json.jet_glp);
-            $("#jet_obshto").text(json.jet_obshto);
-            if ($("#jet_obshto_second").length !== 0)
-              $("#jet_obshto_second").text(json.jet_obshto_second);
-
-            if (parseInt($("#jet_card_in").val()) == 1) {
-              if ($("#jet_vnoska_card").length !== 0) {
-                $("#jet_vnoska_card").text(json.jet_vnoska_card);
-                if ($("#jet_vnoska_card_second").length !== 0)
-                  $("#jet_vnoska_card_second").text(
-                    json.jet_vnoska_card_second,
-                  );
-                $("#jet_vnoski_text_card").text(
-                  parseInt($("#jet_vnoski").val()),
-                );
-              }
-              if (card == 1) {
-                $("#jet_vnoska_popup").text(json.jet_vnoska_card);
-                if ($("#jet_vnoska_popup_second").length !== 0)
-                  $("#jet_vnoska_popup_second").text(
-                    json.jet_vnoska_card_second,
-                  );
-                $("#jet_gpr").text(json.jet_gpr_card);
-                $("#jet_glp").text(json.jet_glp_card);
-                $("#jet_obshto").text(json.jet_obshto_card);
-                if ($("#jet_obshto_second").length !== 0)
-                  $("#jet_obshto_second").text(json.jet_obshto_card_second);
-              }
-            }
+    invalidateQuote();
+    const revision = quoteRevision;
+    $.ajax({
+      url:
+        prestashop.urls.base_url +
+        "index.php?fc=module&module=creditjet&controller=JetCalculate&jet_token=" +
+        $("#jet_static_token").val(),
+      type: "POST",
+      dataType: "json",
+      data: {
+        jet_context: "cart",
+        jet_card: card,
+        jet_parva: $("#jet_parva").val() || "0",
+        jet_vnoski: $("#jet_vnoski").val() || "",
+      },
+      success: function (json) {
+        if (revision !== quoteRevision) {
+          return;
+        }
+        if (Array.isArray(json.jet_allowed_terms)) {
+          $("#jet_vnoski option").each(function () {
+            this.disabled = !json.jet_allowed_terms.includes(Number(this.value));
+          });
+        }
+        $("#jet_financial_message").text(json.message || "").prop("hidden", !json.message);
+        if (json.success !== "success") {
+          $("#jet_priceall, #jet_vnoska_popup, #jet_total_credit_price, #jet_gpr, #jet_glp, #jet_obshto").text("");
+          if (json.code === "non_eur_currency") {
+            $("#jet-product-button-container, #jet-product-popup-container").hide();
+          } else if (json.code === "financing_unavailable" || json.code === "principal_below_minimum") {
+            $("#jet-product-button-container").hide();
           }
-        },
-        error: function (error) {
-          console.error("Error:", error);
-        },
-      });
-    } else {
-      $("#jet_alert_overlay").addClass("show");
-      jetShowCustomAlert(
-        "Първоначалната вноска трябва да бъде по-малка от цената на стоките!",
-        false,
-      );
-    }
+          return;
+        }
+
+        quoteEligible = json.jet_eligible === true;
+        $("#jet-product-button-container").toggle(json.jet_show_button === true);
+        $("#jet_vnoski").val(json.jet_vnoski);
+        $("#jet_vnoska").text(json.jet_vnoska_regular ?? "");
+        $("#jet_vnoska_card").text(json.jet_vnoska_card ?? "");
+        $("#jet_vnoski_text, #jet_vnoski_text_card").text(json.jet_vnoski);
+        $("#jet_priceall").text(json.jet_priceall);
+        $("#jet_total_credit_price").text(json.jet_total_credit_price);
+        $("#jet_vnoska_popup").text(json.jet_vnoska);
+        $("#jet_gpr").text(json.jet_gpr);
+        $("#jet_glp").text(json.jet_glp);
+        $("#jet_obshto").text(json.jet_obshto);
+        changeBtnJetcredit();
+        changeBtnJetcreditBuy();
+      },
+      error: function (error) {
+        console.error("Error:", error);
+      },
+    });
   };
 
   const jetClose = () => {
@@ -266,10 +228,6 @@ jQuery(document).ready(function ($) {
         jet_vnoski: $("#jet_vnoski").val(),
         jet_vnoska: $("#jet_vnoska_popup").text(),
         jet_parva: $("#jet_parva").val(),
-        jet_total_credit_price: $("#jet_total_credit_price").text(),
-        jet_obshto: $("#jet_obshto").text(),
-        jet_gpr: $("#jet_gpr").text(),
-        jet_glp: $("#jet_glp").text(),
         jet_name: $("#jet_name").val(),
         jet_lastname: $("#jet_lastname").val(),
         jet_egn: $("#jet_egn").val(),
@@ -277,11 +235,6 @@ jQuery(document).ready(function ($) {
         jet_phone: $("#jet_phone").val(),
         jet_lname: $("#jet_lname").val(),
         jet_card: card,
-        jet_products_id: $("#jet_products_id").val(),
-        jet_products_qt: $("#jet_products_qt").val(),
-        jet_products_pr: $("#jet_products_pr").val(),
-        jet_products_ct: $("#jet_products_ct").val(),
-        jet_products_vr: $("#jet_products_vr").val(),
       },
       success: function (json) {
         if (json.success === "success") {
@@ -289,6 +242,14 @@ jQuery(document).ready(function ($) {
             "Успешно изпратихте Вашата заявка за лизинг към ПБ Лични Финанси. Очаквайте контакт за потвърждаване на направената от Вас заявка.",
             true,
           );
+        } else if (json.code === "non_eur_currency" || json.code === "non_eur_order_currency") {
+          ++quoteRevision;
+          $("#jet-product-button-container, #jet-product-popup-container").hide();
+          jetShowCustomAlert("Финансирането е достъпно само в евро.", false);
+        } else if (json.message) {
+          jetShowCustomAlert(json.message, false);
+        } else if (json.code === "stale_financial_values") {
+          jetShowCustomAlert("Цената или избраните опции не могат да бъдат потвърдени. Преизчислете или се свържете с магазина.", false);
         } else {
           jetShowCustomAlert(
             "Не можете да изпратите Вашата заявка за лизинг към ПБ Лични Финанси. Моля опитайте по-късно.",
@@ -302,78 +263,9 @@ jQuery(document).ready(function ($) {
     });
   };
 
-  const jetHideOptions401 = () => {
-    $("#jet_vnoski")
-      .find("option")
-      .each(function () {
-        if (
-          $(this).val() === "15" ||
-          $(this).val() === "18" ||
-          $(this).val() === "24"
-        ) {
-          $(this).prop("disabled", true);
-        }
-      });
-  };
-
-  const jetShowOptions401 = () => {
-    $("#jet_vnoski")
-      .find("option")
-      .each(function () {
-        if (
-          $(this).val() === "15" ||
-          $(this).val() === "18" ||
-          $(this).val() === "24"
-        ) {
-          $(this).prop("disabled", false);
-        }
-      });
-  };
-
-  const jetHideOptions601 = () => {
-    $("#jet_vnoski")
-      .find("option")
-      .each(function () {
-        if ($(this).val() === "30" || $(this).val() === "36") {
-          $(this).prop("disabled", true);
-        }
-      });
-  };
-
-  const jetShowOptions601 = () => {
-    $("#jet_vnoski")
-      .find("option")
-      .each(function () {
-        if ($(this).val() === "30" || $(this).val() === "36") {
-          $(this).prop("disabled", false);
-        }
-      });
-  };
-
   const changeBtnJetcredit = () => {
-    if ($("#uslovia").is(":checked") && $("#uslovia1").is(":checked")) {
-      let _taxa = parseFloat($("#jet_vnoska_popup").text());
-      if (card == 1 && $("#jet_vnoska_popup").length !== 0) {
-        _taxa = parseFloat($("#jet_vnoska_popup").text());
-      }
-      if (_taxa >= 20) {
-        $("#buy_jetcredit").prop("disabled", false).css({
-          opacity: 1.0,
-        });
-      } else {
-        $("#jet_alert_overlay").addClass("show");
-        jetShowCustomAlert(
-          "Месечната вноска трябва да надхвърля сумата от 20 лв.!",
-          false,
-        );
-        $("#uslovia").prop("checked", false);
-        $("#uslovia1").prop("checked", false);
-      }
-    } else {
-      $("#buy_jetcredit").prop("disabled", true).css({
-        opacity: 0.5,
-      });
-    }
+    const canContinue = quoteEligible && $("#uslovia").is(":checked") && $("#uslovia1").is(":checked");
+    $("#buy_jetcredit").prop("disabled", !canContinue).css("opacity", canContinue ? 1 : 0.5);
   };
 
   const checkForm = () => {
@@ -449,143 +341,6 @@ jQuery(document).ready(function ($) {
     $keep.prependTo("body");
   };
 
-  const jetExtractNumericPriceStringFromDisplayText = (text) => {
-    if (text == null || typeof text !== "string") {
-      return "";
-    }
-    let s = text
-      .replace(/\u00a0/gi, " ")
-      .replace(/\s+/g, "")
-      .replace(/[^\d.,-]/g, "");
-    if (!s) {
-      return "";
-    }
-    const hasComma = s.indexOf(",") !== -1;
-    const hasDot = s.indexOf(".") !== -1;
-    if (hasComma && hasDot) {
-      const lastC = s.lastIndexOf(",");
-      const lastD = s.lastIndexOf(".");
-      if (lastC > lastD) {
-        return s.replace(/\./g, "").replace(",", ".");
-      }
-      return s.replace(/,/g, "");
-    }
-    if (hasComma && !hasDot) {
-      const parts = s.split(",");
-      if (parts.length === 2 && parts[1].length <= 2) {
-        return parts[0].replace(/\./g, "") + "." + parts[1];
-      }
-      return s.replace(/,/g, "");
-    }
-    if (hasDot && !hasComma) {
-      const parts = s.split(".");
-      if (parts.length === 2 && parts[1].length <= 2) {
-        return parts[0].replace(/,/g, "") + "." + parts[1];
-      }
-      if (parts.length > 2) {
-        return s.replace(/\./g, "");
-      }
-    }
-    return s;
-  };
-
-  const jetReadCartTotalRawStringFromPage = () => {
-    const selectors = [
-      ".cart-summary__line.cart-total .cart-summary__value",
-      ".cart-summary__totals .cart-summary__line.cart-total .cart-summary__value",
-      ".cart-summary__line.cart-total .cart-summary__line__value .cart-summary__value",
-      ".cart-summary__line.cart-total .cart-summary__line__value",
-      ".cart-summary__line.cart-total .value",
-      ".cart-summary-line.cart-total .value",
-      ".cart-summary-totals .value",
-      ".cart__totals .cart-summary-line .value",
-      ".cart-total .value",
-      ".product-line__discount .product-line__price strong",
-      ".product-line__discount .product-line__price",
-      ".cart__total .price",
-      ".cart__total .value",
-    ];
-    for (let i = 0; i < selectors.length; i += 1) {
-      const el = document.querySelector(selectors[i]);
-      if (!el) {
-        continue;
-      }
-      const fromContent = el.getAttribute("content");
-      if (fromContent != null && fromContent !== "") {
-        return fromContent;
-      }
-      const extracted = jetExtractNumericPriceStringFromDisplayText(
-        el.textContent || "",
-      );
-      if (extracted !== "") {
-        return extracted;
-      }
-    }
-
-    const lineTotalNodes = document.querySelectorAll(
-      ".product-line__content-right .product-line__price, .cart__item .product-line__price",
-    );
-    if (lineTotalNodes && lineTotalNodes.length > 0) {
-      let sum = 0;
-      let used = 0;
-      for (let i = 0; i < lineTotalNodes.length; i += 1) {
-        const rawLine = jetExtractNumericPriceStringFromDisplayText(
-          lineTotalNodes[i].textContent || "",
-        );
-        if (rawLine === "") {
-          continue;
-        }
-        const normalizedLine =
-          rawLine.indexOf(".") !== -1 ? rawLine : rawLine.replace(/,/g, ".");
-        const parsedLine = parseFloat(normalizedLine);
-        if (Number.isNaN(parsedLine)) {
-          continue;
-        }
-        sum += parsedLine;
-        used += 1;
-      }
-      if (used > 0) {
-        return sum.toFixed(2);
-      }
-    }
-
-    return "";
-  };
-
-  const jetSyncCartTotalFromDom = () => {
-    const jetPriceEl = document.getElementById("jet_price");
-    if (!jetPriceEl) {
-      return;
-    }
-
-    const raw = jetReadCartTotalRawStringFromPage();
-    if (raw === "") {
-      return;
-    }
-    const normalized = raw.indexOf(".") !== -1 ? raw : raw.replace(/,/g, ".");
-    const parsed = parseFloat(normalized);
-    if (Number.isNaN(parsed)) {
-      return;
-    }
-
-    jetPriceEl.value = String(parsed);
-
-    const jetPriceMain = document.getElementById("jet_priceall");
-    const jetPriceSecond = document.getElementById("jet_priceall_second");
-    const jetEurEl = document.getElementById("jet_eur");
-    if (jetPriceMain) {
-      jetPriceMain.textContent = parsed.toFixed(2);
-    }
-    if (jetPriceSecond && jetEurEl) {
-      const jetEur = parseInt(jetEurEl.value, 10);
-      if (jetEur === 1) {
-        jetPriceSecond.textContent = (parsed / JET_EUR_BGN_RATE).toFixed(2);
-      } else if (jetEur === 2) {
-        jetPriceSecond.textContent = (parsed * JET_EUR_BGN_RATE).toFixed(2);
-      }
-    }
-  };
-
   const jetScheduleCartRecalculation = () => {
     if (jetCartRecalcBusy) {
       return;
@@ -597,7 +352,6 @@ jQuery(document).ready(function ($) {
       jetCartRefreshTimer = null;
       jetCartRecalcBusy = true;
       jetSetupAjaxCartObserver();
-      jetSyncCartTotalFromDom();
       jetRelinkCartPopup();
       jetCalculate();
       setTimeout(function () {
@@ -717,15 +471,8 @@ jQuery(document).ready(function ($) {
   };
 
   const changeBtnJetcreditBuy = () => {
-    if ($("#uslovia2").is(":checked")) {
-      $("#buy2_jetcredit").prop("disabled", false).css({
-        opacity: 1.0,
-      });
-    } else {
-      $("#buy2_jetcredit").prop("disabled", true).css({
-        opacity: 0.5,
-      });
-    }
+    const canSend = quoteEligible && $("#uslovia2").is(":checked");
+    $("#buy2_jetcredit").prop("disabled", !canSend).css("opacity", canSend ? 1 : 0.5);
   };
 
   /* body */
@@ -741,8 +488,14 @@ jQuery(document).ready(function ($) {
     }
   });
 
+  document.addEventListener("input", (event) => {
+    if (event.target.id === "jet_parva") {
+      invalidateQuote();
+    }
+  });
+
   document.addEventListener("change", (event) => {
-    if (event.target.id == "jet_vnoski") {
+    if (event.target.id === "jet_vnoski" || event.target.id === "jet_parva") {
       jetCalculate();
     }
   });

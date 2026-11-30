@@ -86,11 +86,6 @@ final class CreditJetConfigurationDataConfiguration implements DataConfiguration
     public const JET_MINPRICE = 'JET_MINPRICE';
 
     /**
-     * Currency operation mode (leva/euro display and conversion)
-     */
-    public const JET_EUR = 'JET_EUR';
-
-    /**
      * PrestaShop configuration service
      *
      * Used to read and write configuration values to the PrestaShop configuration table.
@@ -134,7 +129,6 @@ final class CreditJetConfigurationDataConfiguration implements DataConfiguration
         $return['jet_z1'] = $this->configuration->get(static::JET_Z1);
         $return['jet_vnoska'] = $this->configuration->get(static::JET_VNOSKA);
         $return['jet_minprice'] = $this->configuration->get(static::JET_MINPRICE);
-        $return['jet_eur'] = $this->configuration->get(static::JET_EUR);
 
         return $return;
     }
@@ -168,7 +162,6 @@ final class CreditJetConfigurationDataConfiguration implements DataConfiguration
             $this->configuration->set(static::JET_Z1, $configuration['jet_z1']);
             $this->configuration->set(static::JET_VNOSKA, $configuration['jet_vnoska']);
             $this->configuration->set(static::JET_MINPRICE, $configuration['jet_minprice']);
-            $this->configuration->set(static::JET_EUR, $configuration['jet_eur']);
         }
 
         /* Errors are returned here. */

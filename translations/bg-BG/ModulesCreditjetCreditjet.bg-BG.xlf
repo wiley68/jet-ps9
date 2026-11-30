@@ -42,9 +42,9 @@
         <source>Are you sure you want to uninstall this module?</source>
         <target>Сигурни ли сте, че искате да деинсталирате?</target>
       </trans-unit>
-      <trans-unit id="c5aedc4768ad41f8752c4547a405d35e">
-        <source>EUR or BGN currency must be enabled in the system.</source>
-        <target>Валутата EUR или BGN трябва да е активирана в системата.</target>
+      <trans-unit id="f57638d15fad8a1ff45b313e0f8b6612">
+        <source>EUR currency must be enabled in the system.</source>
+        <target>Валутата EUR трябва да е активирана в системата.</target>
       </trans-unit>
       <trans-unit id="66a14c788c6e7c28cb9f4956d39053be">
         <source>No merchant ID provided</source>

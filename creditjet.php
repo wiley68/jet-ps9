@@ -16,8 +16,11 @@ if (!defined('_PS_VERSION_')) {
 
 // Module constants are now defined as class constants above
 
-use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
+use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use PrestaShop\PrestaShop\Adapter\SymfonyContainer;
+use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
+
+require_once __DIR__ . '/src/Model/JetFinancialRules.php';
 
 /**
  * CreditJet Payment Module for PrestaShop 9.x
@@ -37,27 +40,7 @@ class Creditjet extends PaymentModule
     /**
      * Minimum price for credit calculations
      */
-    const JET_MINPRICE = 150.00;
-
-    /**
-     * Minimum amount for 250 BGN credit threshold
-     */
-    const JET_MIN_250 = 250.00;
-
-    /**
-     * Minimum amount for 250 EUR credit threshold (converted)
-     */
-    const JET_MIN_250_EUR = 125.00;
-
-    /**
-     * Maximum iterations for financial calculations
-     */
-    const JETCREDIT_FINANCIAL_MAX_ITERATIONS = 128;
-
-    /**
-     * Precision for financial calculations
-     */
-    const JETCREDIT_FINANCIAL_PRECISION = 1.0e-08;
+    const JET_MINPRICE = JetFinancialRules::MIN_PRINCIPAL;
 
     /**
      * Display name for card payment option
@@ -96,6 +79,74 @@ class Creditjet extends PaymentModule
         return str_replace(';', '', (string) $value);
     }
 
+    public static function getEurCurrencyId($context): ?int
+    {
+        $currency = $context->currency ?? null;
+        $shopId = (int) ($context->shop->id ?? 0);
+        $rate = $currency->conversion_rate ?? null;
+        if (!$currency instanceof Currency || !Validate::isLoadedObject($currency)
+            || ($currency->iso_code ?? null) !== 'EUR' || empty($currency->active) || ($currency->deleted ?? true)
+            || !is_numeric($rate) || !is_finite((float) $rate) || $rate <= 0 || $shopId <= 0) {
+            return null;
+        }
+
+        $id = (int) $currency->id;
+        return Currency::getIdByIsoCode('EUR', $shopId) === $id ? $id : null;
+    }
+
+    public static function getEurCartCurrencyId($context, $cart): ?int
+    {
+        $id = self::getEurCurrencyId($context);
+        if ($id === null || !$cart instanceof Cart || !Validate::isLoadedObject($cart)
+            || (int) ($cart->id_shop ?? 0) !== (int) $context->shop->id || (int) ($cart->id_currency ?? 0) !== $id) {
+            return null;
+        }
+
+        return $id;
+    }
+
+    public static function getProductAmount($context, int $productId, int $combinationId, int $quantity): ?float
+    {
+        if ($productId <= 0 || $quantity <= 0 || $combinationId < 0
+            || !Validate::isLoadedObject(new Product($productId, false, null, (int) $context->shop->id))) {
+            return null;
+        }
+        if ($combinationId > 0) {
+            $combination = new Combination($combinationId, null, (int) $context->shop->id);
+            if (!Validate::isLoadedObject($combination) || (int) $combination->id_product !== $productId) {
+                return null;
+            }
+        }
+
+        if (!($context->cart ?? null) instanceof Cart) {
+            $context = clone $context;
+            $context->cart = new Cart();
+        }
+
+        $unitPrice = Product::getPriceStatic(
+            $productId,
+            true,
+            $combinationId ?: null,
+            quantity: $quantity,
+            context: $context
+        );
+        $amount = (float) $unitPrice * $quantity;
+
+        return is_finite($amount) && $amount > 0 ? round($amount, 2) : null;
+    }
+
+    public static function matchesPrice($submitted, float $native): bool
+    {
+        return is_finite($native) && $native > 0 && is_numeric($submitted)
+            && is_finite((float) $submitted) && round((float) $submitted, 2) === round($native, 2);
+    }
+
+    public static function rejectFinancing(string $code, array $details = []): never
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        exit(json_encode(['success' => 'unsuccess', 'code' => $code] + $details));
+    }
+
     /**
      * List of hooks that this module registers
      */
@@ -121,7 +172,7 @@ class Creditjet extends PaymentModule
         $this->ps_versions_compliancy = ['min' => '9.0.0', 'max' => '9.99.99'];
         $this->bootstrap = true;
         $this->is_eu_compatible = 1;
-        $this->currencies = ['EUR', 'BGN'];
+        $this->currencies = ['EUR'];
         $this->currencies_mode = 'checkbox';
 
         parent::__construct();
@@ -131,12 +182,11 @@ class Creditjet extends PaymentModule
         $this->description = $this->l('Allows your customers to purchase goods on installments with PB Personal Finance');
         $this->confirmUninstall = $this->l('Are you sure you want to uninstall this module?');
 
-        // Check if required currencies (EUR, BGN) are active in the system
-        $eurCurrency = Currency::getIdByIsoCode('EUR');
-        $bgnCurrency = Currency::getIdByIsoCode('BGN');
-
-        if ((!$eurCurrency && !$bgnCurrency) && $this->active) {
-            $this->warning = $this->l('EUR or BGN currency must be enabled in the system.');
+        if ($this->active) {
+            $eur = new Currency(Currency::getIdByIsoCode('EUR', (int) ($this->context->shop->id ?? 0)));
+            if (!Validate::isLoadedObject($eur) || !$eur->active) {
+                $this->warning = $this->l('EUR currency must be enabled in the system.');
+            }
         }
 
         if (!Configuration::get('CREDITJET_NAME')) {
@@ -166,15 +216,15 @@ class Creditjet extends PaymentModule
             )
             && Configuration::updateValue(
                 'JET_PURCENT',
-                1.40
+                JetFinancialRules::DEFAULT_REGULAR_RATE
             )
             && Configuration::updateValue(
                 'JET_VNOSKI_DEFAULT',
-                12
+                JetFinancialRules::DEFAULT_TERM
             )
             && Configuration::updateValue(
                 'JET_PURCENT_CARD',
-                1.40
+                JetFinancialRules::DEFAULT_CARD_RATE
             )
             && Configuration::updateValue(
                 'JET_GAP',
@@ -182,8 +232,24 @@ class Creditjet extends PaymentModule
             )
             && Configuration::updateValue(
                 'JET_MINPRICE',
-                150
+                self::JET_MINPRICE
             );
+    }
+
+    public function addCheckboxCurrencyRestrictionsForModule(array $shops = []): bool
+    {
+        foreach ($shops ?: Shop::getShops(true, null, true) as $shopId) {
+            $currencyId = Currency::getIdByIsoCode('EUR', (int) $shopId);
+            if ($currencyId && !Db::getInstance()->insert('module_currency', [
+                'id_module' => (int) $this->id,
+                'id_shop' => (int) $shopId,
+                'id_currency' => $currencyId,
+            ])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -387,17 +453,13 @@ class Creditjet extends PaymentModule
             return null;
         }
 
-        $jet_id_product = (int) $params['product']->id;
-        $jet_price = (float)Product::getPriceStatic($jet_id_product, true);
-        $jet_price_before = $jet_price;
-
-        // Validate currency context
-        if (!isset($this->context->currency) || !$this->context->currency) {
+        if (self::getEurCurrencyId($this->context) === null) {
             return null;
         }
 
-        $jet_currency_code = $this->context->currency->iso_code;
-        if ($jet_currency_code != 'EUR' && $jet_currency_code != 'BGN') {
+        $jet_id_product = (int) $params['product']->id;
+        $jet_price = self::getProductAmount($this->context, $jet_id_product, (int) ($params['product']->id_product_attribute ?? 0), 1);
+        if ($jet_price === null) {
             return null;
         }
 
@@ -406,48 +468,14 @@ class Creditjet extends PaymentModule
             return null;
         }
 
-        $jet_eur = (int)Configuration::get("JET_EUR");
-        $jet_sign = 'лв.';
-        $jet_sign_second = 'евро';
-        $jet_min_250 = self::JET_MIN_250;
-
-        switch ($jet_eur) {
-            case 0:
-                $jet_sign = 'лв.';
-                $jet_sign_second = '';
-                break;
-            case 1:
-                if ($jet_currency_code == "EUR") {
-                    $jet_price = $jet_price * 1.95583;
-                }
-                $jet_sign = 'лв.';
-                $jet_sign_second = 'евро';
-                break;
-            case 2:
-                if ($jet_currency_code == "BGN") {
-                    $jet_price = $jet_price / 1.95583;
-                }
-                $jet_sign = 'евро';
-                $jet_sign_second = 'лв.';
-                $jet_min_250 = self::JET_MIN_250_EUR;
-                break;
-            case 3:
-                if ($jet_currency_code == "BGN") {
-                    $jet_price = $jet_price / 1.95583;
-                }
-                $jet_sign = 'евро';
-                $jet_sign_second = '';
-                $jet_min_250 = self::JET_MIN_250_EUR;
-                break;
-        }
+        $jet_sign = 'евро';
 
         $jet_gap = (int)Configuration::get("JET_GAP");
         $zaiavka1jet_text = Configuration::get("JET_Z1");
-        $jet_vnoski_default = (int)Configuration::get("JET_VNOSKI_DEFAULT");
-        if ($jet_price < $jet_min_250) {
-            $jet_vnoski = '9';
-        } else {
-            $jet_vnoski = $jet_vnoski_default;
+        try {
+            $jet_vnoski = JetFinancialRules::initialTerm($jet_price, Configuration::get('JET_VNOSKI_DEFAULT'));
+        } catch (DomainException $error) {
+            return null;
         }
 
         $jet_card_in = (int)Configuration::get("JET_CARD_IN");
@@ -487,11 +515,9 @@ class Creditjet extends PaymentModule
             'modules_dir' => $this->context->link->getBaseLink() . 'modules/',
             'static_token' => \Tools::getToken(),
             'jet_gap' => $jet_gap,
-            'jet_price' => number_format($jet_price_before, 2, '.', ''),
             'jet_card_in' => $jet_card_in,
             'zaiavka1jet_text' => $zaiavka1jet_text,
             'is_vnoska' => $is_vnoska,
-            'jet_sign_second' => $jet_sign_second,
             'jet_sign' => $jet_sign,
             'jet_id_product' => $jet_id_product,
             'modalpayment_jet' => $modalpayment_jet,
@@ -501,7 +527,6 @@ class Creditjet extends PaymentModule
             'jet_column_right' => $jet_column_right,
             'obshto_credit_text' => $obshto_credit_text,
             'obshto_plashtania' => $obshto_plashtania,
-            'jet_eur' => $jet_eur,
             'jet_vnoski' => $jet_vnoski,
             'jet_name' => $jet_name,
             'jet_lastname' => $jet_lastname,
@@ -523,13 +548,8 @@ class Creditjet extends PaymentModule
      */
     public function hookDisplayShoppingCart($params)
     {
-        // Validate currency context
-        if (!isset($this->context->currency) || !$this->context->currency) {
-            return null;
-        }
-
-        $jet_currency_code = $this->context->currency->iso_code;
-        if ($jet_currency_code != 'EUR' && $jet_currency_code != 'BGN') {
+        $cart = $params['cart'] ?? null;
+        if (self::getEurCartCurrencyId($this->context, $cart) === null) {
             return null;
         }
 
@@ -547,55 +567,17 @@ class Creditjet extends PaymentModule
         $jet_card_in = (int)Configuration::get("JET_CARD_IN");
         $is_vnoska = (int)Configuration::get("JET_VNOSKA");
 
-        $jet_products = $params['cart']->getProducts(true);
-        $jet_price = $params['cart']->getordertotal(true);
-        $jet_price_before = $jet_price;
+        $jet_price = round((float) $cart->getOrderTotal(true, Cart::BOTH), 2);
 
-        $jet_eur = (int)Configuration::get("JET_EUR");
-        $jet_sign = 'лв.';
-        $jet_sign_second = 'евро';
-        $jet_min_250 = self::JET_MIN_250;
+        $jet_sign = 'евро';
 
-        switch ($jet_eur) {
-            case 0:
-                $jet_sign = 'лв.';
-                $jet_sign_second = '';
-                break;
-            case 1:
-                if ($jet_currency_code == "EUR") {
-                    $jet_price = $jet_price * 1.95583;
-                }
-                $jet_sign = 'лв.';
-                $jet_sign_second = 'евро';
-                break;
-            case 2:
-                if ($jet_currency_code == "BGN") {
-                    $jet_price = $jet_price / 1.95583;
-                }
-                $jet_sign = 'евро';
-                $jet_sign_second = 'лв.';
-                $jet_min_250 = self::JET_MIN_250_EUR;
-                break;
-            case 3:
-                if ($jet_currency_code == "BGN") {
-                    $jet_price = $jet_price / 1.95583;
-                }
-                $jet_sign = 'евро';
-                $jet_sign_second = '';
-                $jet_min_250 = self::JET_MIN_250_EUR;
-                break;
-        }
-
-        $_minprice = (float)Configuration::get("JET_MINPRICE");
-        if ($jet_price < $_minprice) {
+        try {
+            if (!is_finite($jet_price) || $jet_price < JetFinancialRules::minimumPrincipal(Configuration::get('JET_MINPRICE'))) {
+                return null;
+            }
+            $jet_vnoski = JetFinancialRules::initialTerm($jet_price, Configuration::get('JET_VNOSKI_DEFAULT'));
+        } catch (DomainException $error) {
             return null;
-        }
-
-        $jet_vnoski_default = (int)Configuration::get("JET_VNOSKI_DEFAULT");
-        if ($jet_price < $jet_min_250) {
-            $jet_vnoski = '9';
-        } else {
-            $jet_vnoski = $jet_vnoski_default;
         }
 
         $jet_name = "";
@@ -628,60 +610,18 @@ class Creditjet extends PaymentModule
             $modalpayment_jet = 'modalpayment_jet';
         }
 
-        $jet_products_id = '';
-        $jet_products_qt = '';
-        $jet_products_pr = '';
-        $jet_products_ct = '';
-        $jet_products_vr = '';
-        foreach ($jet_products as $product) {
-            $jet_products_id .= $product['id_product'] . '_';
-            $jet_products_qt .= $product['cart_quantity'] . '_';
-            $jet_products_pr_current = (float)$product['price_wt'];
-            switch ($jet_eur) {
-                case 0:
-                    break;
-                case 1:
-                    if ($jet_currency_code == "EUR") {
-                        $jet_products_pr_current = $jet_products_pr_current * 1.95583;
-                    }
-                    break;
-                case 2:
-                case 3:
-                    if ($jet_currency_code == "BGN") {
-                        $jet_products_pr_current = $jet_products_pr_current / 1.95583;
-                    }
-                    break;
-            }
-            $jet_products_pr .= number_format($jet_products_pr_current, 2, ".", "") . '_';
-            $jet_products_ct .= $product['id_category_default'] . '_';
-            $jet_products_vr .= $product['id_product_attribute'] . '_';
-        }
-        $jet_products_id = substr($jet_products_id, 0, -1);
-        $jet_products_qt = substr($jet_products_qt, 0, -1);
-        $jet_products_pr = substr($jet_products_pr, 0, -1);
-        $jet_products_ct = substr($jet_products_ct, 0, -1);
-        $jet_products_vr = substr($jet_products_vr, 0, -1);
-
         $this->context->smarty->assign([
             'modules_dir' => $this->context->link->getBaseLink() . 'modules/',
             'static_token' => \Tools::getToken(),
-            'jet_price' => number_format($jet_price_before, 2, '.', ''),
             'jet_card_in' => $jet_card_in,
-            'jet_products_id' => $jet_products_id,
-            'jet_products_qt' => $jet_products_qt,
-            'jet_products_pr' => $jet_products_pr,
-            'jet_products_ct' => $jet_products_ct,
-            'jet_products_vr' => $jet_products_vr,
             'zaiavka1jet_text' => $zaiavka1jet_text,
             'is_vnoska' => $is_vnoska,
-            'jet_sign_second' => $jet_sign_second,
             'jet_sign' => $jet_sign,
             'modalpayment_jet' => $modalpayment_jet,
             'jet_PopUp_Detailed_v1' => $jet_PopUp_Detailed_v1,
             'jet_Mask' => $jet_Mask,
             'jet_column_left' => $jet_column_left,
             'jet_column_right' => $jet_column_right,
-            'jet_eur' => $jet_eur,
             'jet_vnoski' => $jet_vnoski,
             'obshto_credit_text' => $obshto_credit_text,
             'obshto_plashtania' => $obshto_plashtania,
@@ -706,18 +646,8 @@ class Creditjet extends PaymentModule
      */
     public function hookPaymentOptions($params)
     {
-        if (empty($params['cart'])) {
-            return [];
-        }
-
-        $cart = $params['cart'];
-
-        if ($cart->isVirtualCart()) {
-            return [];
-        }
-
-        $jet_currency_code = $this->context->currency->iso_code;
-        if ($jet_currency_code != 'EUR' && $jet_currency_code != 'BGN') {
+        $cart = $params['cart'] ?? null;
+        if (self::getEurCartCurrencyId($this->context, $cart) === null || $cart->isVirtualCart()) {
             return [];
         }
 
@@ -728,84 +658,18 @@ class Creditjet extends PaymentModule
             return [];
         }
 
-        $jet_price = $cart->getordertotal(true);
+        $jet_price = round((float) $cart->getOrderTotal(true, Cart::BOTH), 2);
 
-        $jet_eur = (int)Configuration::get("JET_EUR");
-        $jet_sign = 'лв.';
-        $jet_sign_second = 'евро';
-        $jet_min_250 = self::JET_MIN_250;
+        $jet_sign = 'евро';
 
-        switch ($jet_eur) {
-            case 0:
-                $jet_sign = 'лв.';
-                $jet_sign_second = '';
-                break;
-            case 1:
-                if ($jet_currency_code == "EUR") {
-                    $jet_price = number_format($jet_price * 1.95583, 2, ".", "");
-                }
-                $jet_sign = 'лв.';
-                $jet_sign_second = 'евро';
-                break;
-            case 2:
-                if ($jet_currency_code == "BGN") {
-                    $jet_price = number_format($jet_price / 1.95583, 2, ".", "");
-                }
-                $jet_sign = 'евро';
-                $jet_sign_second = 'лв.';
-                $jet_min_250 = self::JET_MIN_250_EUR;
-                break;
-            case 3:
-                if ($jet_currency_code == "BGN") {
-                    $jet_price = number_format($jet_price / 1.95583, 2, ".", "");
-                }
-                $jet_sign = 'евро';
-                $jet_sign_second = '';
-                $jet_min_250 = self::JET_MIN_250_EUR;
-                break;
-        }
-
-        $jet_vnoski_default = (int)Configuration::get("JET_VNOSKI_DEFAULT");
-        if ($jet_price < $jet_min_250) {
-            $jet_vnoski = '9';
-        } else {
-            $jet_vnoski = $jet_vnoski_default;
-        }
-
-        $jet_products = $cart->getProducts(true);
-        $jet_products_id = '';
-        $jet_products_qt = '';
-        $jet_products_pr = '';
-        $jet_products_ct = '';
-        $jet_products_vr = '';
-        foreach ($jet_products as $product) {
-            $jet_products_id .= $product['id_product'] . '_';
-            $jet_products_qt .= $product['cart_quantity'] . '_';
-            $jet_products_pr_current = (float)$product['price_wt'];
-            switch ($jet_eur) {
-                case 0:
-                    break;
-                case 1:
-                    if ($jet_currency_code == "EUR") {
-                        $jet_products_pr_current = $jet_products_pr_current * 1.95583;
-                    }
-                    break;
-                case 2:
-                case 3:
-                    if ($jet_currency_code == "BGN") {
-                        $jet_products_pr_current = $jet_products_pr_current / 1.95583;
-                    }
-                    break;
+        try {
+            if (!is_finite($jet_price) || $jet_price < JetFinancialRules::minimumPrincipal(Configuration::get('JET_MINPRICE'))) {
+                return [];
             }
-            $jet_products_pr .= number_format($jet_products_pr_current, 2, ".", "") . '_';
-            $jet_products_ct .= $product['id_category_default'] . '_';
-            $jet_products_vr .= $product['id_product_attribute'] . '_';
+            $jet_vnoski = JetFinancialRules::initialTerm($jet_price, Configuration::get('JET_VNOSKI_DEFAULT'));
+        } catch (DomainException $error) {
+            return [];
         }
-        $jet_products_id = substr($jet_products_id, 0, -1);
-        $jet_products_qt = substr($jet_products_qt, 0, -1);
-        $jet_products_pr = substr($jet_products_pr, 0, -1);
-        $jet_products_ct = substr($jet_products_ct, 0, -1);
-        $jet_products_vr = substr($jet_products_vr, 0, -1);
 
         if (self::isMobileDevice()) {
             $jet_column_left = "jetm_column_left";
@@ -818,17 +682,9 @@ class Creditjet extends PaymentModule
         $this->context->smarty->assign([
             'static_token' => \Tools::getToken(),
             'static_token_card' => \Tools::getToken(),
-            'jet_price' => $cart->getordertotal(true),
-            'jet_products_id' => $jet_products_id,
-            'jet_products_qt' => $jet_products_qt,
-            'jet_products_pr' => $jet_products_pr,
-            'jet_products_ct' => $jet_products_ct,
-            'jet_products_vr' => $jet_products_vr,
             'jet_column_left' => $jet_column_left,
             'jet_sign' => $jet_sign,
             'jet_column_right' => $jet_column_right,
-            'jet_sign_second' => $jet_sign_second,
-            'jet_eur' => $jet_eur,
             'jet_vnoski' => $jet_vnoski,
             'jet_action' => $this->context->link->getModuleLink($this->name, 'validation', ['jet_card' => 0], true),
             'jet_action_card' => $this->context->link->getModuleLink($this->name, 'validation', ['jet_card' => 1], true)

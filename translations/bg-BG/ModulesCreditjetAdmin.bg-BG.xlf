@@ -91,14 +91,6 @@
         <source>Credit scheme deleted successfully</source>
         <target>Кредитната схема е успешно изтрита</target>
       </trans-unit>
-      <trans-unit id="93ec3fb3698a38db474d6a3651aa067b">
-        <source>Currency operation mode selection</source>
-        <target>Избор на режим на работа с валута</target>
-      </trans-unit>
-      <trans-unit id="4f581714311bf8f5998a90430a816a76">
-        <source>Currency operation mode selection. Option to display in euro or leva. Sending requests in euro or leva with currency conversion if necessary</source>
-        <target>Избор на режим на работа с валута. Възможност за показване в евро или лева. Изпращане на заявки в евро или лева с конвертиране на валута, ако е необходимо.</target>
-      </trans-unit>
       <trans-unit id="4a8310892627a234355a48be7271164f">
         <source>Current leasing order number</source>
         <target>Номер на текущата поръчка за лизинг</target>
@@ -110,14 +102,6 @@
       <trans-unit id="58ef52574c745b2326ffd4a4cb2a5ea8">
         <source>Default number of installments selection on product page</source>
         <target>Избор на брой вноски по подразбиране на страницата на продукта</target>
-      </trans-unit>
-      <trans-unit id="890922b5bf008c428d8620729a9cd746">
-        <source>Double visualization euro/leva and sending requests in euro</source>
-        <target>Двойна визуализация евро/лева и изпращане на заявки в евро</target>
-      </trans-unit>
-      <trans-unit id="831d9ac03defa4188cf360f814f3d41c">
-        <source>Double visualization leva/euro and sending requests in leva</source>
-        <target>Двойна визуализация лева/евро и изпращане на заявки в лева</target>
       </trans-unit>
       <trans-unit id="db5f9b0fdb52a7f3d8bab82dcaa20dbe">
         <source>Empty space above button</source>
@@ -210,14 +194,6 @@
       <trans-unit id="c2883e22ca11631b16dc86179d95ffd1">
         <source>Show installment</source>
         <target>Покажи вноска</target>
-      </trans-unit>
-      <trans-unit id="7b0d8753fe600dc9d6aad882887b7300">
-        <source>Single visualization in euro and sending requests in euro</source>
-        <target>Единична визуализация в евро и изпращане на заявки в евро</target>
-      </trans-unit>
-      <trans-unit id="bef3eab195cca9bbb5eb5b431a0f0520">
-        <source>Single visualization in leva and sending requests in leva</source>
-        <target>Единична визуализация в лева и изпращане на заявки в лева</target>
       </trans-unit>
       <trans-unit id="d4eab6753f9f3d4b57580427264beaa6">
         <source>Successful update</source>

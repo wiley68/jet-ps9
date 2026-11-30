@@ -169,8 +169,8 @@ class JetCreditModel extends ObjectModel
      *
      * @return array{
      *     jet_show_button: bool,
-     *     jet_purcent: float,
-     *     jet_purcent_card: float|null
+     *     jet_purcent: float|string|false,
+     *     jet_purcent_card: float|string|false|null
      * } Associative array containing:
      *     - jet_show_button: Whether to show the credit button (false if percentage is -1.00)
      *     - jet_purcent: Interest rate percentage (from config or promotion, default from JET_PURCENT)
@@ -179,11 +179,11 @@ class JetCreditModel extends ObjectModel
     public static function getPromo($jet_product_id, $jet_vnoski, $jet_total_credit_price)
     {
         $jet_card_in = (int) Configuration::get('JET_CARD_IN');
-        $jet_purcent = (float) Configuration::get('JET_PURCENT');
+        $jet_purcent = Configuration::get('JET_PURCENT');
 
         $jet_purcent_card = null;
         if ($jet_card_in === 1) {
-            $jet_purcent_card = (float) Configuration::get('JET_PURCENT_CARD');
+            $jet_purcent_card = Configuration::get('JET_PURCENT_CARD');
         }
 
         $jet_show_button = true;
