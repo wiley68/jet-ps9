@@ -49,10 +49,12 @@ class CreditJetConfigurationType extends TranslatorAwareType
             ->add('jet_email', TextType::class, [
                 'label'    => $this->trans('Select email for sending', 'Modules.Creditjet.Admin'),
                 'help'     => $this->trans(
-                    'Select email address where customer requests will be sent. Use "pf-online.shop@postbank.bg" to send requests to PB Personal Finance. You can enter multiple email addresses separated by commas. (If left empty, the system default email will be used. It is recommended to use an email outside your domain to avoid auto spam protection.)',
+                    'Bank application recipients. Use "pf-online.shop@postbank.bg" to send applications to PB Personal Finance. Enter valid addresses separated by commas. If the list is empty, the application is registered in the shop for manual processing without sending it to the bank. An invalid address prevents the application from being accepted. There is no automatic fallback recipient.',
                     'Modules.Creditjet.Admin'
                 ),
-                'required' => true,
+                'required' => false,
+                'empty_data' => '',
+                'trim' => false,
             ])
 
             ->add('jet_id', TextType::class, [
@@ -175,7 +177,7 @@ class CreditJetConfigurationType extends TranslatorAwareType
                     'Modules.Creditjet.Admin'
                 ),
                 'required'   => true,
-                'empty_data' => \Creditjet::JET_MINPRICE,
+                'empty_data' => JetFinancialRules::MIN_PRINCIPAL,
             ]);
     }
 }

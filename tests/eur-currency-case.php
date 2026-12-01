@@ -5,6 +5,9 @@ declare(strict_types=1);
 // Loaded by the isolated bank capture worker to use the same synthetic input and doubles.
 $case = json_decode($argv[3], true, 512, JSON_THROW_ON_ERROR);
 $financial = $case['financial'] ?? [];
+FixtureLifecycle::$r1 = $case['r1'] ?? [];
+FixtureLifecycle::$r3 = $case['r3'] ?? [];
+Product::$purchasability = $case['purchasability'] ?? [];
 $operation = $case['operation'];
 $effective = $case['effective'];
 $cartCurrency = $case['cart'];
@@ -39,37 +42,121 @@ if ($cartCurrency === 'missing') {
 } else {
     $context->cart->id_currency = Currency::IDS[$cartCurrency] ?? 0;
     $context->cart->total = $financial['nativeAmount'] ?? $context->cart->total;
+    $context->cart->products = $financial['products'] ?? null;
+    $context->cart->totals = $financial['totals'] ?? [];
+    $context->cart->rules = $financial['rules'] ?? [];
+    $context->cart->id_carrier = $financial['carrier'] ?? 1;
+    $context->cart->delivery_option = $financial['deliveryOption'] ?? '';
+    $context->cart->virtual = $financial['virtual'] ?? false;
 }
 Product::$eurUnitPrice = isset($financial['nativeAmount']) ? $financial['nativeAmount'] / 2 : Product::$eurUnitPrice;
+Product::$eurUnitPrice = $financial['productGrossUnit'] ?? Product::$eurUnitPrice;
+Product::$eurUnitNetPrice = $financial['productNetUnit'] ?? null;
+$context->computingPrecision = $financial['computingPrecision'] ?? 2;
+FixtureLifecycle::$productLine = $financial['productLine'] ?? [];
+FixtureLifecycle::$productTotals = $financial['productTotals'] ?? [];
 Db::$promotions = $financial['promotions'] ?? [];
 Configuration::$settings = ($financial['settings'] ?? []) + Configuration::$settings;
 if ($case['missingShop'] ?? false) {
     $context->shop = null;
+} elseif (isset($case['shop'])) {
+    $context->shop->id = $case['shop'];
+    if ($context->cart) {
+        $context->cart->id_shop = $case['shop'];
+    }
 }
-Customer::$logged = true;
+Customer::$logged = $case['logged'] ?? true;
+if ($context->cart && $page !== 'checkout' && Customer::$logged) {
+    $context->cart->id_customer = 51;
+    $context->cart->id_address_invoice = 61;
+    $context->cart->id_address_delivery = 61;
+}
+$context->cookie->jet_offer_session = $case['session'] ?? $context->cookie->jet_offer_session;
+Address::$owner = $case['addressOwner'] ?? 51;
+Address::$taxContext = ($case['taxAddress'] ?? []) + Address::$taxContext;
+Address::$records = FixtureLifecycle::$r1['addresses'] ?? [];
+if ($context->cart && FixtureLifecycle::$r1) {
+    $context->cart->gift_message = FixtureLifecycle::$r1['text']['gift'] ?? '';
+    $context->cart->id_address_delivery = FixtureLifecycle::$r1['deliveryAddress'] ?? $context->cart->id_address_delivery;
+    $context->cart->id_address_invoice = FixtureLifecycle::$r1['invoiceAddress'] ?? $context->cart->id_address_invoice;
+}
+ConditionsToApproveFinder::$conditions = $case['nativeConditions'] ?? [];
+FixtureLifecycle::$failure = ($case['fail'] ?? []) + FixtureLifecycle::$failure;
+FixtureLifecycle::$split = $case['split'] ?? false;
+FixtureLifecycle::$predictedSplit = $case['predictedSplit'] ?? false;
+FixtureLifecycle::$productCarriers = $case['productCarriers'] ?? [1];
+FixtureLifecycle::$mailScript = $case['mailScript'] ?? [];
+PrestaShopLogger::$fail = $case['fail']['logger'] ?? false;
+if (FixtureLifecycle::$failure['unavailable']) {
+    Configuration::$settings['PS_MAIL_METHOD'] = Mail::METHOD_DISABLE;
+}
+Product::$names = $case['productNames'] ?? [];
+Category::$names = $case['categoryNames'] ?? [];
+Db::$attributeNames = $case['attributeNames'] ?? [];
+foreach ($case['nativeCustomer'] ?? [] as $field => $value) {
+    $context->customer->$field = $value;
+}
+if (isset($case['rawField'], $case['rawHex'])) {
+    $value = hex2bin($case['rawHex']);
+    if (str_starts_with($case['rawField'], 'jet_')) {
+        $_POST[$case['rawField']] = $value;
+    } else {
+        Product::$names[(int) $case['rawField']] = $value;
+    }
+}
 Configuration::$settings['JET_CARD_IN'] = $financial['settings']['JET_CARD_IN'] ?? (int) $card;
 
 $controller->context = $context;
 $controller->module = $module;
 $rendered = null;
 ob_start();
-register_shutdown_function(static function () use (&$rendered, $context): void {
+register_shutdown_function(static function () use (&$rendered, $context, $controller): void {
     $response = ob_get_clean();
     echo json_encode([
         'response' => $response === '' ? null : json_decode($response, true, 512, JSON_THROW_ON_ERROR),
         'redirect' => Tools::$redirect,
         'bank' => Mail::$bankMessages,
         'recipients' => Mail::$recipients,
+        'messages' => FixtureLifecycle::$capturedMail,
+        'diagnostics' => PrestaShopLogger::$entries,
+        'smtpConfigured' => FixtureLifecycle::$smtpConfigured,
         'writes' => Configuration::$updates,
         'cartEffects' => Cart::$effects,
         'orders' => PaymentModule::$orders,
+        'customers' => Customer::$creates,
+        'addresses' => Address::$creates,
         'inserts' => Db::$inserts,
-        'cookieCart' => $context->cookie->id_cart,
+        'cookieCart' => $context->cookie->id_cart ?? null,
         'rendered' => $rendered,
         'productPricing' => Product::$priceRequests,
         'cartPricing' => Cart::$priceRequests,
+        'promotionRequests' => Db::$promotionRequests,
+        'errors' => $controller->errors,
+        'nativeOrders' => Order::$records,
+        'orderCarriers' => FixtureLifecycle::$orderCarriers,
+        'nativeMail' => FixtureLifecycle::$mail,
+        'attempts' => array_values(Db::$submissions),
+        'deliveryAttempts' => FixtureLifecycle::$delivery,
+        'secondary' => FixtureLifecycle::$secondary,
+        'counters' => Db::$counters,
+        'counterNext' => Configuration::get('JET_COUNT'),
+        'originalCartOwner' => Cart::$carts[81]->id_customer ?? null,
+        'originalRules' => Cart::$carts[81]->rules ?? [],
+        'originalProducts' => Cart::$carts[81]?->getProducts(false),
+        'nativeCartDelivery' => array_map(static fn (Cart $cart): array => [$cart->id_carrier, $cart->delivery_option],
+            array_diff_key(Cart::$carts, [81 => true])),
+        'changes' => FixtureLifecycle::$changes,
+        'observedCart' => FixtureLifecycle::$observedCart,
+        'activeCart' => $context->cart->id ?? null,
+        'activeCustomer' => $context->customer->id ?? null,
+        'successMessages' => $controller->success,
     ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), "\n";
 });
+
+if (in_array($operation, ['lifecycle-probe', 'foreign-confirmation', 'counter-installation', 'r3-controller-resume'], true)) {
+    require __DIR__ . '/submission-probe.php';
+    return;
+}
 
 if ($operation === 'install-restrictions') {
     $rendered = [$module->addCheckboxCurrencyRestrictionsForModule([1]), Creditjet::JET_MINPRICE];
@@ -99,7 +186,30 @@ if ($operation === 'render') {
         'result' => is_array($result) ? array_column($result, 'moduleName') : $result,
         'sign' => $context->smarty->variables['jet_sign'] ?? null,
         'card' => $context->smarty->variables['jet_card_in'] ?? null,
+        'terms' => is_array($result) ? array_column($result, 'term', 'moduleName') : [
+            'jet' => $context->smarty->variables['jet_regular']['jet_vnoski'] ?? null,
+            'jet_card' => $context->smarty->variables['jet_card']['jet_vnoski'] ?? null,
+        ],
     ];
+    return;
+}
+
+if ($operation === 'offer-time-boundaries') {
+    $rules = \PrestaShop\Module\CreditJet\Model\JetVerifiedOffer::class;
+    $basket = \PrestaShop\Module\CreditJet\Model\JetBasketEligibility::fromCart($context->cart);
+    $calculation = $rules::basketCalculation($basket, $card, '12', '25.50');
+    $source = $rules::cartSource($context, $context->cart, $basket);
+    $issued = 1600000000;
+    fixtureAuthorizeSubmission($context, $module, $page, ['offerIssued' => $issued]);
+    $rendered = [];
+    foreach ([-1, 0, 1799, 1800] as $seconds) {
+        try {
+            $rules::verify($context, $page, $card, $_POST, $source, $calculation, $issued + $seconds);
+            $rendered[] = 'valid';
+        } catch (DomainException $error) {
+            $rendered[] = $error->getMessage();
+        }
+    }
     return;
 }
 
@@ -112,28 +222,54 @@ if (isset($case['quotedPrice'])) {
     $key = $page === 'checkout' ? $prefix . 'priceall_input' : 'jet_priceall';
     $_POST[$key] = $case['quotedPrice'];
 }
+$productFields = isset($financial['productSelection'])
+    ? array_combine(['jet_product_id', 'jet_product_attribute_id', 'jet_quantity'], array_map('strval', $financial['productSelection']))
+    : [];
 if ($operation === 'submit') {
+    $_POST = $productFields + $_POST;
     foreach (['term' => 'vnoski', 'down' => 'parva', 'installment' => 'vnoska'] as $key => $field) {
         if (array_key_exists($key, $financial)) {
-            $_POST[$page === 'checkout' ? $prefix . $field . '_input' : 'jet_' . $field] = $financial[$key];
+            $_POST[$page === 'checkout' ? $prefix . $field . '_input' : 'jet_' . $field] = (string) $financial[$key];
         }
     }
+    if (isset($financial['source'])) {
+        $_POST[$page === 'checkout' ? $prefix . 'source' : 'jet_source'] = $financial['source'];
+    }
+    fixtureAuthorizeSubmission($context, $module, $page, $case);
 }
 
 if ($operation === 'calculate') {
-    $_POST = [
+    $_POST = $productFields + [
         'jet_context' => $page,
         'jet_card' => $card ? '1' : '0',
-        'jet_token' => Tools::getToken(),
+        'jet_token' => \PrestaShop\Module\CreditJet\Model\JetRequestIntegrity::issue($context, 'calculate.' . $page),
         'jet_product_id' => $isProduct ? '201' : '999',
         'jet_product_attribute_id' => '701',
         'jet_quantity' => '2',
         'jet_priceall' => '9999.00',
-        'jet_parva' => $financial['down'] ?? '25.50',
-        'jet_vnoski' => $financial['term'] ?? '12',
+        'jet_parva' => (string) ($financial['down'] ?? '25.50'),
+        'jet_vnoski' => (string) ($financial['term'] ?? '12'),
         'id_currency' => (string) Currency::IDS['EUR'],
     ];
-    require dirname(__DIR__) . '/controllers/front/JetCalculate.php';
+    if (isset($financial['source'])) {
+        $_POST['jet_expected_source'] = $financial['source'];
+    }
+    if (isset($financial['discover'])) {
+        $_POST['jet_basket_discovery'] = $financial['discover'];
+    }
+}
+
+if (isset($case['tokenAction'])) {
+    $_POST['jet_token'] = \PrestaShop\Module\CreditJet\Model\JetRequestIntegrity::issue($context, $case['tokenAction']);
+}
+$_GET = ($case['tokenInQuery'] ?? false) ? ['jet_token' => $_POST['jet_token']] : ($case['query'] ?? []);
+$_POST = ($case['post'] ?? []) + $_POST;
+foreach ($case['remove'] ?? [] as $field) {
+    unset($_POST[$field]);
+}
+$_SERVER['REQUEST_METHOD'] = $case['method'] ?? 'POST';
+
+if ($operation === 'calculate') {
     $calculator = new CreditJetJetCalculateModuleFrontController();
     $calculator->context = $context;
     $calculator->module = $module;

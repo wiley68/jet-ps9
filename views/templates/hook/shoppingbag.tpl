@@ -1,6 +1,8 @@
-<div id="jet-product-button-container" class="jet_product_button_container">
-    <input type="hidden" id="jet_card_in" value="{$jet_card_in}" />
-    <input type="hidden" id="jet_static_token" value="{$static_token}" />
+<div id="jet-product-button-container" class="jet_product_button_container"
+    data-jet-source="{$jet_cart_source|escape:'html':'UTF-8'}"
+    {if !$jet_regular && !$jet_card}hidden style="display:none"{/if}>
+    <input type="hidden" id="jet_static_token" value="{$static_token|escape:'html':'UTF-8'}" />
+    <input type="hidden" id="jet_submit_token" value="{$jet_submit_token|escape:'html':'UTF-8'}" />
 
     <div id="jet_alert_overlay" class="jet_alert_overlay"></div>
     <div id="jet_alert_box"></div>
@@ -15,7 +17,8 @@
             </tr>
         </table>
     {/if}
-    <table class="jet_table_img">
+    <table class="jet_table_img" data-jet-cart-channel="jet"
+        {if $jet_regular}data-jet-term="{$jet_regular.jet_vnoski}"{else}hidden style="display:none"{/if}>
         <tr>
             <td class="jet_button_table">
                 <img id="btn_jet" class="jet_logo" src="{$modules_dir}creditjet/views/templates/img/jet.png"
@@ -25,13 +28,14 @@
         {if $is_vnoska == 1}
             <tr>
                 <td class="jet_button_table">
-                        <p><span id="jet_vnoski_text"></span> x <span id="jet_vnoska"></span> {$jet_sign}</p>
+                        <p><span id="jet_vnoski_text">{if $jet_regular}{$jet_regular.jet_vnoski}{/if}</span> x <span id="jet_vnoska">{if $jet_regular}{$jet_regular.jet_vnoska}{/if}</span> {$jet_sign}</p>
                 </td>
             </tr>
         {/if}
     </table>
     {if $jet_card_in == 1}
-        <table class="jet_table_img">
+        <table class="jet_table_img" data-jet-cart-channel="jet_card"
+            {if $jet_card}data-jet-term="{$jet_card.jet_vnoski}"{else}hidden style="display:none"{/if}>
             <tr>
                 <td class="jet_button_table">
                     <img id="btn_jet_card" class="jet_logo" src="{$modules_dir}creditjet/views/templates/img/jet_card.png"
@@ -42,7 +46,7 @@
             {if $is_vnoska == 1}
                 <tr>
                     <td class="jet_button_table">
-                            <p><span id="jet_vnoski_text_card"></span> x <span id="jet_vnoska_card"></span> {$jet_sign}</p>
+                            <p><span id="jet_vnoski_text_card">{if $jet_card}{$jet_card.jet_vnoski}{/if}</span> x <span id="jet_vnoska_card">{if $jet_card}{$jet_card.jet_vnoska}{/if}</span> {$jet_sign}</p>
                     </td>
                 </tr>
             {/if}
@@ -215,6 +219,21 @@
                                     autocomplete="off" value="" />
                             </div>
                         </div>
+                        {if !$jet_owned_address}
+                            <div class="jet_row">
+                                <div class="{$jet_column_left}">
+                                    <label for="jet_address">Адрес</label> *
+                                </div>
+                                <div class="jet_column_right">
+                                    <input class="jet_input_text_active jet_left" type="text" id="jet_address"
+                                        name="jet_address" autocomplete="street-address" maxlength="128" required
+                                        aria-describedby="jet_address_error"
+                                        data-required-message="{$jet_address_required_message|escape:'html':'UTF-8'}"
+                                        data-invalid-message="{$jet_address_invalid_message|escape:'html':'UTF-8'}" />
+                                    <span id="jet_address_error" role="alert"></span>
+                                </div>
+                            </div>
+                        {/if}
                         <div class="jet_row">
                             <div class="{$jet_column_left}">
                                 Мобилен телефон *

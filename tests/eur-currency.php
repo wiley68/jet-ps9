@@ -68,17 +68,21 @@ try {
                         : ($channel === 'card' ? '39.56' : '41.25');
                     expect($quote['response'][$installment] === $expectedInstallment, "$label installment.");
                     if ($isProduct) {
-                        expect($quote['productPricing'] === [[201, true, 701, 2, 'EUR']], "$label native Product selection.");
+                        expect($quote['productPricing'] === [[201, true, 701, 2, 'EUR'], [201, false, 701, 2, 'EUR']], "$label native Product pricing and tax.");
                     } else {
-                        expect($quote['cartPricing'] === [[17, true, 3]], "$label native EUR Cart pricing.");
+                        expect($quote['cartPricing'] === [
+                            [17, true, 3], [17, false, 3], [17, true, 1], [17, false, 1],
+                            [17, true, 2], [17, false, 2], [17, true, 5], [17, false, 5],
+                            [17, true, 6], [17, false, 6],
+                        ], "$label native EUR Cart pricing and adjustments.");
                     }
                     $submit = runCurrencyCase($scenario, $case, 'submit', ['quotedPrice' => $quote['response']['jet_priceall']]);
                     expect($submit['bank'] === [$bankFixture['cases'][$scenario]], "$label changed the bank message.");
                     $method = $channel === 'card' ? 'Fixture card financing' : 'Fixture financing';
                     expect($submit['orders'] === [[17, 17, (float) $expectedAmount, $method]], "$label EUR Cart and order.");
-                    if ($page !== 'checkout') {
-                        expect($submit['cartEffects'][0] === ['add', 17], "$label standalone EUR cart construction.");
-                    }
+                    $isProduct
+                        ? expect($submit['cartEffects'][0] === ['add', 17], "$label standalone EUR cart construction.")
+                        : expect(!array_filter($submit['cartEffects'], static fn (array $effect) => $effect[0] === 'add' || $effect[0] === 'delete'), "$label native cart reused.");
                 } else {
                     expect(($quote['response']['code'] ?? null) === 'non_eur_currency', "$label calculator rejection.");
                     expect($quote['productPricing'] === [] && $quote['cartPricing'] === [], "$label priced a refused transaction.");

@@ -6,10 +6,13 @@ jQuery(document).ready(function ($) {
   let jetProductPriceRefreshTimer2 = null;
   let jetProductPriceRefreshTimer3 = null;
   let jetRelinkQueued = false;
+  let selectionUpdating = false;
+  let refreshedSelection = null;
   const JET_BUTTON_SCOPE = ".creditjet-product-button-scope";
   const JET_POPUP_SCOPE = ".creditjet-product-popup-scope";
   const JET_POPUP_SELECTOR =
     "[id='jet-product-popup-container'], " + JET_POPUP_SCOPE;
+  const productDetailsSelector = "#product-details[data-product], .js-product-details[data-product]";
   const JET_BUTTON_SELECTOR =
     "[id='jet-product-button-container'], " + JET_BUTTON_SCOPE;
 
@@ -87,6 +90,7 @@ jQuery(document).ready(function ($) {
   };
 
   const scheduleJetProductRefresh = () => {
+    invalidateQuote();
     if (jetProductPriceRefreshTimer !== null) {
       clearTimeout(jetProductPriceRefreshTimer);
     }
@@ -180,7 +184,7 @@ jQuery(document).ready(function ($) {
         $(document)
           .off("click", "#buy_jetcredit")
           .on("click", "#buy_jetcredit", (event) => {
-            if (quoteEligible) {
+            if (isQuoteCurrent()) {
               $("#jet_step_1").hide("slow");
               $("#jet_step_2").show("slow");
             }
@@ -228,9 +232,12 @@ jQuery(document).ready(function ($) {
         $(document)
           .off("click", "#buy2_jetcredit")
           .on("click", "#buy2_jetcredit", (event) => {
-            if (quoteEligible && checkForm()) {
-              jetSend();
+            if (!isQuoteCurrent()) {
+              invalidateQuote();
+              jetShowCustomAlert(offerUi.missingOffer, false);
+              return;
             }
+            if (checkForm()) jetSend();
           });
 
         $(document)
@@ -245,12 +252,14 @@ jQuery(document).ready(function ($) {
           .off("click", "#uslovia")
           .on("click", "#uslovia", () => {
             changeBtnJetcredit();
+            changeBtnJetcreditBuy();
           });
 
         $(document)
           .off("click", "#uslovia1")
           .on("click", "#uslovia1", () => {
             changeBtnJetcredit();
+            changeBtnJetcreditBuy();
           });
 
         $(document)
@@ -267,40 +276,56 @@ jQuery(document).ready(function ($) {
   };
 
   let quoteRevision = 0;
-  let quoteEligible = false;
+  const offerUi = window.CreditjetBasket;
+  let verifiedQuote = null;
+  let submissionId = null;
+  let sending = false;
+  const currentSelection = () => [
+    String($("#jet_product_id").val()), String(jetGetSelectedProductAttributeId()),
+    String(productQuantity()), card,
+  ].join(":");
+  const downPayment = () => $("#jet_parva").val() || "0";
+  const isQuoteCurrent = () => !selectionUpdating && offerUi.hasOffer(verifiedQuote)
+    && verifiedQuote.selection === currentSelection() && verifiedQuote.downPayment === downPayment()
+    && verifiedQuote.jet_vnoski === $("#jet_vnoski").val();
 
   const invalidateQuote = () => {
     ++quoteRevision;
-    quoteEligible = false;
+    verifiedQuote = null;
     changeBtnJetcredit();
     changeBtnJetcreditBuy();
   };
 
   const jetCalculate = () => {
-    if (!$("#jet_static_token").length) {
+    if (!$("#jet_static_token").length || selectionUpdating || sending) {
       return;
     }
-    const quantity = $("#quantity_wanted").val() ?? 1;
+    const combination = jetGetSelectedProductAttributeId();
+    const quantity = productQuantity();
     invalidateQuote();
+    if (combination === null) return;
     const revision = quoteRevision;
+    const selection = currentSelection();
+    const initial = downPayment();
     $.ajax({
       url:
         prestashop.urls.base_url +
-        "index.php?fc=module&module=creditjet&controller=JetCalculate&jet_token=" +
-        $("#jet_static_token").val(),
+        "index.php?fc=module&module=creditjet&controller=JetCalculate",
       type: "POST",
       dataType: "json",
       data: {
         jet_context: "product",
+        jet_token: $("#jet_static_token").val(),
+        ...(submissionId ? { jet_submission_id: submissionId } : {}),
         jet_card: card,
-        jet_parva: $("#jet_parva").val() || "0",
+        jet_parva: initial,
         jet_vnoski: $("#jet_vnoski").val() || "",
         jet_product_id: $("#jet_product_id").val(),
-        jet_product_attribute_id: jetGetSelectedProductAttributeId(),
+        jet_product_attribute_id: combination,
         jet_quantity: quantity,
       },
       success: function (json) {
-        if (revision !== quoteRevision) {
+        if (revision !== quoteRevision || selection !== currentSelection() || initial !== downPayment()) {
           return;
         }
         if (Array.isArray(json.jet_allowed_terms)) {
@@ -319,7 +344,8 @@ jQuery(document).ready(function ($) {
           return;
         }
 
-        quoteEligible = json.jet_eligible === true;
+        verifiedQuote = offerUi.hasOffer(json) ? { ...json, selection, downPayment: initial } : null;
+        if (verifiedQuote) submissionId = verifiedQuote.jet_submission_id;
         $("#jet-product-button-container").toggle(json.jet_show_button === true);
         $("#jet_vnoski").val(json.jet_vnoski);
         $("#jet_vnoska").text(json.jet_vnoska_regular ?? "");
@@ -334,13 +360,17 @@ jQuery(document).ready(function ($) {
         changeBtnJetcredit();
         changeBtnJetcreditBuy();
       },
-      error: function (error) {
-        console.error("Error:", error);
+      error: function () {
+        if (revision === quoteRevision) $("#jet_financial_message").text(offerUi.missingOffer).prop("hidden", false);
       },
     });
   };
 
   const jetClose = () => {
+    submissionId = null;
+    $("#jet_egn, #jet_address").val("");
+    $("#jet_address_error").text("");
+    invalidateQuote();
     jetGetActivePopup().hide();
     $("#jet_step_1").show();
     $("#jet_step_2").hide();
@@ -357,12 +387,12 @@ jQuery(document).ready(function ($) {
   };
 
   const changeBtnJetcredit = () => {
-    const canContinue = quoteEligible && $("#uslovia").is(":checked") && $("#uslovia1").is(":checked");
+    const canContinue = isQuoteCurrent() && $("#uslovia").is(":checked") && $("#uslovia1").is(":checked");
     $("#buy_jetcredit").prop("disabled", !canContinue).css("opacity", canContinue ? 1 : 0.5);
   };
 
   const changeBtnJetcreditBuy = () => {
-    const canSend = quoteEligible && $("#uslovia2").is(":checked");
+    const canSend = !sending && isQuoteCurrent() && ["#uslovia", "#uslovia1", "#uslovia2"].every((id) => $(id).is(":checked"));
     $("#buy2_jetcredit").prop("disabled", !canSend).css("opacity", canSend ? 1 : 0.5);
   };
 
@@ -416,38 +446,33 @@ jQuery(document).ready(function ($) {
     $("body").append(jetAlertBox);
   };
 
+  const productForm = () => document.getElementById("add-to-cart-or-refresh");
+  const productQuantity = () => productForm()?.querySelector('#quantity_wanted, input[name="qty"], input[name="quantity"]')?.value
+    ?? $("#quantity_wanted").val() ?? 1;
+  const readProductDetails = (details) => {
+    try { return JSON.parse(details.dataset.product); } catch (error) { return null; }
+  };
   const jetGetSelectedProductAttributeId = () => {
-    const input = document.querySelector(
-      "#add-to-cart-or-refresh input[name='id_product_attribute'], input[name='id_product_attribute']",
-    );
-    if (input) {
-      const fromInput = parseInt(String(input.value), 10);
-      if (!Number.isNaN(fromInput)) {
-        return fromInput;
+    const productId = Number($("#jet_product_id").val());
+    const confirmed = refreshedSelection?.productId === productId ? refreshedSelection.combination : null;
+    const selected = new Set();
+    for (const details of document.querySelectorAll(productDetailsSelector)) {
+      const state = readProductDetails(details);
+      if (Number(state?.id_product ?? state?.id) === productId && /^[0-9]+$/.test(String(state.id_product_attribute))) {
+        selected.add(Number(state.id_product_attribute));
       }
     }
-
-    const details = document.querySelector(
-      "#product-details[data-product], .js-product-details[data-product]",
-    );
-    if (details && details.dataset && details.dataset.product) {
-      try {
-        const data = JSON.parse(details.dataset.product);
-        if (
-          data &&
-          Object.prototype.hasOwnProperty.call(data, "id_product_attribute")
-        ) {
-          const fromJson = parseInt(String(data.id_product_attribute), 10);
-          if (!Number.isNaN(fromJson)) {
-            return fromJson;
-          }
-        }
-      } catch (e) {
-        // ignore malformed JSON and fall back to 0
-      }
+    if (selected.size > 1) return null;
+    if (selected.size === 1) {
+      const combination = selected.values().next().value;
+      return confirmed === null || combination === confirmed ? combination : null;
     }
-
-    return 0;
+    const form = productForm();
+    const attribute = form?.elements.namedItem("id_product_attribute")?.value;
+    if (Number(form?.elements.namedItem("id_product")?.value) === productId && /^[0-9]+$/.test(attribute)) {
+      return confirmed === null || Number(attribute) === confirmed ? Number(attribute) : null;
+    }
+    return confirmed ?? 0;
   };
 
   const checkForm = () => {
@@ -462,9 +487,8 @@ jQuery(document).ready(function ($) {
       document.getElementById("jet_lastname").classList.add("error");
       check = false;
     }
-    const egnRe =
-      /^[0-9]{2}((0[1-9]|1[0-2])|(4[1-9]|5[0-2]))(0[0-9]|1[0-9]|2[0-9]|3[0-1])[0-9]{4}$/;
-    const jet_egn = document.getElementById("jet_egn").value.trim();
+    const egnRe = /^[0-9]{10}$/;
+    const jet_egn = document.getElementById("jet_egn").value;
     if (jet_egn === "" || !egnRe.test(jet_egn)) {
       document.getElementById("jet_egn").classList.add("error");
       check = false;
@@ -491,28 +515,40 @@ jQuery(document).ready(function ($) {
       document.getElementById("jet_email").classList.add("error");
       check = false;
     }
-    return check;
+    return window.CreditjetBasket.checkAddress() && check;
   };
 
   const jetSend = () => {
+    if (sending || !isQuoteCurrent() || !["#uslovia", "#uslovia1", "#uslovia2"].every((id) => $(id).is(":checked"))) return;
+    const offer = verifiedQuote;
+    sending = true;
+    changeBtnJetcreditBuy();
     $("#jet_alert_overlay").addClass("show");
-    let jet_quantity = 1;
-    if ($("#quantity_wanted").length > 0) {
-      jet_quantity = parseFloat($("#quantity_wanted").val());
-    }
+    const interrupted = () => {
+      sending = false;
+      changeBtnJetcreditBuy();
+      jetShowCustomAlert(offerUi.interruptedSubmission, false);
+    };
+    const jet_quantity = productQuantity();
     const jetProductAttributeId = jetGetSelectedProductAttributeId();
     $.ajax({
       url:
         prestashop.urls.base_url +
-        "index.php?fc=module&module=creditjet&controller=JetSend&jet_token=" +
-        $("#jet_static_token").val(),
+        "index.php?fc=module&module=creditjet&controller=JetSend",
       type: "POST",
       dataType: "json",
       data: {
-        jet_priceall: $("#jet_priceall").text(),
-        jet_vnoski: $("#jet_vnoski").val(),
-        jet_vnoska: $("#jet_vnoska_popup").text(),
-        jet_parva: $("#jet_parva").val(),
+        jet_token: $("#jet_submit_token").val(),
+        jet_priceall: offer.jet_priceall,
+        jet_vnoski: offer.jet_vnoski,
+        jet_vnoska: offer.jet_vnoska,
+        jet_parva: offer.jet_parva,
+        jet_offer: offer.jet_offer,
+        jet_submission_id: offer.jet_submission_id,
+        jet_uslovia: Number($("#uslovia").is(":checked")),
+        jet_uslovia1: Number($("#uslovia1").is(":checked")),
+        jet_uslovia2: Number($("#uslovia2").is(":checked")),
+        jet_address: $("#jet_address").val() || "",
         jet_name: $("#jet_name").val(),
         jet_lastname: $("#jet_lastname").val(),
         jet_egn: $("#jet_egn").val(),
@@ -525,9 +561,16 @@ jQuery(document).ready(function ($) {
         jet_product_attribute_id: jetProductAttributeId,
       },
       success: function (json) {
+        if (!json || !["success", "unsuccess"].includes(json.success)) {
+          interrupted();
+          return;
+        }
+        sending = false;
+        if (verifiedQuote === offer && !offerUi.isHeldSubmission(json.code)) invalidateQuote();
+        changeBtnJetcreditBuy();
         if (json.success === "success") {
           jetShowCustomAlert(
-            "Успешно изпратихте Вашата заявка за лизинг към ПБ Лични Финанси. Очаквайте контакт за потвърждаване на направената от Вас заявка.",
+            json.message || "Успешно изпратихте Вашата заявка за лизинг към ПБ Лични Финанси. Очаквайте контакт за потвърждаване на направената от Вас заявка.",
             true,
           );
         } else if (json.code === "non_eur_currency" || json.code === "non_eur_order_currency") {
@@ -545,9 +588,7 @@ jQuery(document).ready(function ($) {
           );
         }
       },
-      error: function (error) {
-        console.error("Error:", error);
-      },
+      error: interrupted,
     });
   };
 
@@ -609,20 +650,49 @@ jQuery(document).ready(function ($) {
     typeof prestashop !== "undefined" &&
     typeof prestashop.on === "function"
   ) {
-    prestashop.on("updatedProduct", function () {
+    prestashop.on("updateProduct", (payload) => {
+      if (payload?.is_quick_view) return;
+      selectionUpdating = true;
+      if (payload?.eventType !== "updatedProductQuantity") refreshedSelection = null;
+      invalidateQuote();
+    });
+    prestashop.on("updatedProduct", function (payload) {
+      if (payload?.is_quick_view) return;
+      if (typeof payload?.product_details === "string" && /^[0-9]+$/.test(String(payload.id_product_attribute))) {
+        const fragment = document.createElement("template");
+        fragment.innerHTML = payload.product_details;
+        const details = fragment.content.querySelectorAll(productDetailsSelector);
+        if (details.length === 1) {
+          const state = readProductDetails(details[0]);
+          const productId = Number(state?.id_product ?? state?.id);
+          const combination = Number(payload.id_product_attribute);
+          if (productId && productId !== Number($("#jet_product_id").val())) return;
+          if (productId && (state.id_product_attribute == null || Number(state.id_product_attribute) === combination)) {
+            refreshedSelection = { productId, combination };
+          }
+        }
+      }
+      selectionUpdating = false;
       scheduleJetProductRefreshBurst();
     });
     prestashop.on("updatedProductCombination", function () {
+      selectionUpdating = false;
       scheduleJetProductRefreshBurst();
     });
   }
 
   // Some themes dispatch these as jQuery document events instead of prestashop.on callbacks.
   $(document).on("updatedProduct updatedProductCombination", function () {
+    selectionUpdating = false;
     scheduleJetProductRefreshBurst();
   });
 
   jetLoad();
+  window.addEventListener("pagehide", () => {
+    $("#jet_egn").val("");
+    invalidateQuote();
+  });
+  window.addEventListener("pageshow", ({ persisted }) => { if (persisted) scheduleJetProductRefresh(); });
   scheduleJetProductRefresh();
   setTimeout(function () {
     if (document.getElementById("jet_product_id")) {

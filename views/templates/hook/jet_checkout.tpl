@@ -1,5 +1,10 @@
-<form action="{$jet_action}" method="post">
+<form action="{$jet_action}" method="post" data-jet-checkout="jet_" data-jet-cart="{$jet_checkout_cart_id}">
     <input type="hidden" id="jet_static_token" value="{$static_token}" />
+    <input type="hidden" name="jet_token" value="{$jet_checkout_submit_token|escape:'html':'UTF-8'}" />
+    <input type="hidden" name="jet_card" value="0" />
+    <input type="hidden" id="jet_offer" name="jet_offer" value="" />
+    <input type="hidden" id="jet_submission_id" name="jet_submission_id" value="" />
+    <input type="hidden" id="jet_source" name="jet_source" value="" />
 
     <div id="jet_alert_overlay" class="jet_alert_overlay"></div>
     <p id="jet_financial_message" role="status" hidden></p>
@@ -110,7 +115,8 @@
                 ЕГН *
             </div>
             <div class="jet_column_right">
-                <input class="jet_input_text_active jet_left" type="text" id="jet_egn" name="jet_egn" maxlength="10" />
+                <input class="jet_input_text_active jet_left" type="text" id="jet_egn" name="jet_egn"
+                    maxlength="10" autocomplete="off" inputmode="numeric" />
             </div>
         </div>
         <div class="jet_hr"></div>

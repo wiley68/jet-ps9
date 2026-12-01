@@ -152,8 +152,8 @@
         <target>Изисква се идентификационен номер на продукта</target>
       </trans-unit>
       <trans-unit id="a3dfa799b6ba0a0342f9bd365ad5e0c7">
-        <source>Select email address where customer requests will be sent. Use "pf-online.shop@postbank.bg" to send requests to PB Personal Finance. You can enter multiple email addresses separated by commas. (If left empty, the system default email will be used. It is recommended to use an email outside your domain to avoid auto spam protection.)</source>
-        <target>Изберете имейл адрес, на който ще бъдат изпращани заявките на клиентите. Използвайте „pf-online.shop@postbank.bg“, за да изпращате заявки до ПБ Лични Финанси. Можете да въведете няколко имейл адреса, разделени със запетаи. (Ако полето е оставено празно, ще се използва системният имейл по подразбиране. Препоръчително е да използвате имейл извън вашия домейн, за да избегнете автоматична защита от спам.)</target>
+        <source>Bank application recipients. Use "pf-online.shop@postbank.bg" to send applications to PB Personal Finance. Enter valid addresses separated by commas. If the list is empty, the application is registered in the shop for manual processing without sending it to the bank. An invalid address prevents the application from being accepted. There is no automatic fallback recipient.</source>
+        <target>Получатели на банковите заявления. Използвайте "pf-online.shop@postbank.bg" за изпращане на заявките към ПБ Лични Финанси. Въведете валидни адреси, разделени със запетая. При празен списък заявката се регистрира в магазина за ръчна обработка, без изпращане до банката. При невалиден адрес заявката не се приема. Няма автоматичен резервен получател.</target>
       </trans-unit>
       <trans-unit id="30e7027dbb7be26e3e10c2a28da4cb5a">
         <source>Select email for sending</source>

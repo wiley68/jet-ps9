@@ -1,5 +1,10 @@
-<form action="{$jet_action_card}" method="post">
+<form action="{$jet_action_card}" method="post" data-jet-checkout="jet_card_" data-jet-cart="{$jet_checkout_cart_id}">
     <input type="hidden" id="jet_static_token_card" value="{$static_token_card}" />
+    <input type="hidden" name="jet_token" value="{$jet_checkout_submit_token|escape:'html':'UTF-8'}" />
+    <input type="hidden" name="jet_card" value="1" />
+    <input type="hidden" id="jet_card_offer" name="jet_card_offer" value="" />
+    <input type="hidden" id="jet_card_submission_id" name="jet_card_submission_id" value="" />
+    <input type="hidden" id="jet_card_source" name="jet_card_source" value="" />
 
     <div id="jet_card_alert_overlay" class="jet_alert_overlay"></div>
     <p id="jet_card_financial_message" role="status" hidden></p>
@@ -50,7 +55,7 @@
                     Общо кредит ({$jet_sign})
             </div>
             <div class="jet_column_right">
-                <input type="hidden" id="jet_total_credit_price_input" name="jet_total_credit_price_input" />
+                <input type="hidden" id="jet_card_total_credit_price_input" name="jet_card_total_credit_price_input" />
                     <div class="jet_input_text jet_disable">
                         <div><span id="jet_card_total_credit_price"></span></div>
                         <div></div>
@@ -86,7 +91,7 @@
                 ГЛП (%)
             </div>
             <div class="jet_column_right">
-                <input type="hidden" id="jet_card_glp_input" name="jet_glp_input" />
+                <input type="hidden" id="jet_card_glp_input" name="jet_card_glp_input" />
                 <div class="jet_input_text jet_disable">
                     <div><span id="jet_card_glp"></span></div>
                     <div></div>
@@ -111,7 +116,7 @@
             </div>
             <div class="jet_column_right">
                 <input class="jet_input_text_active jet_left" type="text" id="jet_card_egn" name="jet_card_egn"
-                    maxlength="10" />
+                    maxlength="10" autocomplete="off" inputmode="numeric" />
             </div>
         </div>
         <div class="jet_hr"></div>

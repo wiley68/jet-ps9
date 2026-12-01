@@ -38,7 +38,7 @@ final class JetFinancialRules
         return $number;
     }
 
-    private static function positiveInteger($value): int
+    public static function positiveInteger($value): int
     {
         if ((!is_int($value)
                 && !(is_float($value) && is_finite($value) && floor($value) === $value)
@@ -163,13 +163,16 @@ final class JetFinancialRules
         return (string) $value === '1';
     }
 
-    public static function validateSubmission(float $amount, $initial, $term, $installment, string $productKey, bool $card): void
+    public static function validateSubmission(float $amount, $initial, $term, $installment, string $productKey, bool $card): array
     {
         [$terms, $rates] = self::termsWithRates($amount, $initial, $term, $productKey);
-        $calculation = self::calculate($terms, $rates[$card ? 'jet_purcent_card' : 'jet_purcent']);
+        $rate = $rates[$card ? 'jet_purcent_card' : 'jet_purcent'];
+        $calculation = self::calculate($terms, $rate);
         if (self::format(self::money($installment)) !== self::format($calculation['jet_vnoska'])) {
             throw new DomainException('stale_financial_values');
         }
+
+        return $calculation + ['jet_rate' => (float) $rate];
     }
 
     public static function message(string $code): string

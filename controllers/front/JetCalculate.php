@@ -1,72 +1,111 @@
 <?php
 
+use PrestaShop\Module\CreditJet\Model\JetBasketEligibility;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
+use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
+use PrestaShop\Module\CreditJet\Model\JetVerifiedOffer;
 
 class CreditJetJetCalculateModuleFrontController extends ModuleFrontController
 {
     /** Quote the selected scheme using native PrestaShop EUR prices. */
     public function initContent()
     {
-        // Security check - only allow AJAX requests
-        if (!$this->isXmlHttpRequest()) {
-            die('Forbidden - AJAX requests only');
+        try {
+            $json = $this->quote();
+        } catch (DomainException $error) {
+            Creditjet::rejectFinancing($error->getMessage(), ['message' => JetBasketEligibility::message($error->getMessage())]);
         }
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        die(json_encode($json));
+    }
 
-        // CSRF protection - use general token for AJAX
-        $csrf_token = \Tools::getToken();
-        if (!Tools::isSubmit('jet_token') || Tools::getValue('jet_token') !== $csrf_token) {
-            die('CSRF protection - invalid token');
-        }
-
-        $context = Tools::getValue('jet_context');
+    public function quote(?int $now = null): array
+    {
+        $context = $_POST['jet_context'] ?? null;
         if (!in_array($context, ['product', 'cart', 'checkout'], true)) {
-            Creditjet::rejectFinancing('invalid_financial_source');
+            throw new DomainException('invalid_offer_context');
         }
+        $request = JetRequestIntegrity::accept($this->context, 'calculate.' . $context);
 
-        if ($context === 'product') {
+        $productPreview = $context === 'product';
+        $basket = null;
+        if ($productPreview) {
             if (Creditjet::getEurCurrencyId($this->context) === null) {
-                Creditjet::rejectFinancing('non_eur_currency');
+                throw new DomainException('non_eur_currency');
             }
-            $jet_product_id = (int) filter_var(Tools::getValue('jet_product_id'), FILTER_VALIDATE_INT);
-            $combinationId = filter_var(Tools::getValue('jet_product_attribute_id', 0), FILTER_VALIDATE_INT);
-            $quantity = (int) filter_var(Tools::getValue('jet_quantity', 1), FILTER_VALIDATE_INT);
-            $jet_priceall = $combinationId === false ? null : Creditjet::getProductAmount($this->context, $jet_product_id, $combinationId, $quantity);
+            $selection = JetVerifiedOffer::productSelection($request);
+            $jet_product_id = $selection[0];
+            $pricing = Creditjet::getProductPricing($this->context, ...$selection);
+            $jet_priceall = $pricing['amount'] ?? null;
         } else {
             $cart = $this->context->cart ?? null;
             if (Creditjet::getEurCartCurrencyId($this->context, $cart) === null) {
-                Creditjet::rejectFinancing('non_eur_currency');
+                throw new DomainException('non_eur_currency');
             }
-            $jet_product_id = implode('_', array_column($cart->getProducts(true), 'id_product'));
-            $jet_priceall = $jet_product_id === '' ? null : round((float) $cart->getOrderTotal(true, Cart::BOTH), 2);
+            $basket = JetBasketEligibility::fromCart($cart);
+            $jet_priceall = $basket->amount;
         }
 
         if ($jet_priceall === null || !is_finite($jet_priceall) || $jet_priceall <= 0) {
-            Creditjet::rejectFinancing('invalid_financial_source');
+            throw new DomainException('invalid_financial_source');
         }
 
-        parent::initContent();
-
         $allowedTerms = JetFinancialRules::allowedTerms($jet_priceall);
-        $productPreview = $context === 'product';
         try {
-            $card = JetFinancialRules::card(Tools::getValue('jet_card', '0'));
-            $term = Tools::getValue('jet_vnoski', '');
+            $discovery = $request['jet_basket_discovery'] ?? null;
+            if ($discovery !== null) {
+                if ($basket === null || !in_array($discovery, ['1', 1], true)) {
+                    throw new DomainException('invalid_financial_source');
+                }
+                $schemes = $context === 'cart' && ((int) Configuration::get('JET_CART_SHOW') === 0 || (int) Configuration::get('JET_STATUS_IN') !== 1)
+                    ? ['jet' => null, 'jet_card' => null] : $basket->initialSchemes();
+                foreach ($schemes as &$scheme) {
+                    if ($scheme && $scheme['valid']) {
+                        $scheme['calculation'] = JetBasketEligibility::formatCalculation($scheme['calculation']);
+                    }
+                }
+                unset($scheme);
+                return [
+                    'success' => 'success', 'jet_schemes' => $schemes, 'jet_source' => $basket->fingerprint(),
+                    'jet_priceall' => JetFinancialRules::format($basket->amount), 'jet_allowed_terms' => $allowedTerms,
+                ];
+            }
+
+            if ($context === 'cart' && (int) Configuration::get('JET_CART_SHOW') === 0) {
+                throw new DomainException('financing_unavailable');
+            }
+            $card = JetFinancialRules::card($request['jet_card'] ?? '0');
+            $term = $request['jet_vnoski'] ?? '';
             if ($term === '' || ($productPreview && empty($term))) {
                 $term = JetFinancialRules::initialTerm($jet_priceall, Configuration::get('JET_VNOSKI_DEFAULT'));
             }
 
-            [$terms, $rates] = JetFinancialRules::termsWithRates(
-                $jet_priceall,
-                Tools::getValue('jet_parva', 0),
-                $term,
-                (string) $jet_product_id
-            );
-            $calculation = JetFinancialRules::calculate($terms, $rates[$card ? 'jet_purcent_card' : 'jet_purcent'], !$productPreview);
+            $initial = $request['jet_parva'] ?? 0;
+            if ($basket !== null) {
+                $basket->assertCurrent($request['jet_expected_source'] ?? null, 'stale_cart_source');
+                $calculation = JetVerifiedOffer::basketCalculation($basket, $card, $term, $initial);
+                $alternative = $basket->check(!$card, $term, $initial)['calculation'];
+            } else {
+                [$terms, $rates] = JetFinancialRules::termsWithRates($jet_priceall, $initial, $term, (string) $jet_product_id);
+                $rate = $rates[$card ? 'jet_purcent_card' : 'jet_purcent'];
+                $calculation = JetFinancialRules::calculate($terms, $rate, false) + ['jet_rate' => (float) $rate];
+                $alternative = null;
+                $alternativeRate = $rates[$card ? 'jet_purcent' : 'jet_purcent_card'];
+                if ($alternativeRate !== null) {
+                    try {
+                        $alternative = JetFinancialRules::calculate($terms, $alternativeRate, false);
+                    } catch (DomainException $error) {
+                        // The selected Product quote remains usable.
+                    }
+                }
+            }
         } catch (DomainException $error) {
-            Creditjet::rejectFinancing($error->getMessage(), [
+            $code = $error->getMessage();
+            return ['success' => 'unsuccess', 'code' => $code,
                 'jet_allowed_terms' => $allowedTerms,
-                'message' => JetFinancialRules::message($error->getMessage()),
-            ]);
+                'message' => JetBasketEligibility::message($code),
+            ] + ($basket === null ? [] : ['jet_priceall' => JetFinancialRules::format($basket->amount), 'jet_source' => $basket->fingerprint()]);
         }
 
         $eligible = JetFinancialRules::isEligibleInstallment($calculation['jet_vnoska']);
@@ -76,22 +115,20 @@ class CreditJetJetCalculateModuleFrontController extends ModuleFrontController
             'jet_eligible' => $eligible,
             'jet_allowed_terms' => $allowedTerms,
             'message' => $eligible ? '' : JetFinancialRules::message('installment_below_minimum'),
-        ];
-        foreach ($calculation as $field => $value) {
-            $json[$field] = $field === 'jet_vnoski' ? (string) $value : JetFinancialRules::format($value);
-        }
+        ] + JetBasketEligibility::formatCalculation($calculation);
         $json[$card ? 'jet_vnoska_card' : 'jet_vnoska_regular'] = $json['jet_vnoska'];
-        $alternativeRate = $rates[$card ? 'jet_purcent' : 'jet_purcent_card'];
-        if ($alternativeRate !== null) {
-            try {
-                $alternative = JetFinancialRules::calculate($terms, $alternativeRate, !$productPreview);
-                $json[$card ? 'jet_vnoska_regular' : 'jet_vnoska_card'] = JetFinancialRules::format($alternative['jet_vnoska']);
-            } catch (DomainException $error) {
-                // An unavailable alternative must not block the selected calculation.
-            }
+        if ($alternative !== null) {
+            $json[$card ? 'jet_vnoska_regular' : 'jet_vnoska_card'] = JetFinancialRules::format($alternative['jet_vnoska']);
+        }
+        if ($basket !== null) {
+            $json['jet_source'] = $basket->fingerprint();
+        }
+        if ($eligible) {
+            $source = $basket === null ? JetVerifiedOffer::productDigest($this->context, $selection, $pricing)
+                : JetVerifiedOffer::cartSource($this->context, $cart, $basket);
+            $json += JetVerifiedOffer::issue($this->context, $context, $card, $source, $calculation, $request['jet_submission_id'] ?? null, $now);
         }
 
-        header('Content-Type: application/json; charset=utf-8');
-        die(json_encode($json));
+        return $json;
     }
 }

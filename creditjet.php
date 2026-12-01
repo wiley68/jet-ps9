@@ -16,11 +16,33 @@ if (!defined('_PS_VERSION_')) {
 
 // Module constants are now defined as class constants above
 
+use PrestaShop\Module\CreditJet\Model\JetBasketEligibility;
+use PrestaShop\Module\CreditJet\Model\JetApplicationCustomer;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
+use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
+use PrestaShop\Module\CreditJet\Model\JetDeliveryBoundary;
+use PrestaShop\Module\CreditJet\Model\JetNativeConfirmation;
+use PrestaShop\Module\CreditJet\Model\JetOrderState;
+use PrestaShop\Module\CreditJet\Model\JetSubmissionLifecycle;
+use PrestaShop\Module\CreditJet\Model\JetSubmissionStore;
 use PrestaShop\PrestaShop\Adapter\SymfonyContainer;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
 require_once __DIR__ . '/src/Model/JetFinancialRules.php';
+require_once __DIR__ . '/src/Model/JetBasketEligibility.php';
+require_once __DIR__ . '/src/Model/JetRequestIntegrity.php';
+require_once __DIR__ . '/src/Model/JetVerifiedOffer.php';
+require_once __DIR__ . '/src/Model/JetApplicationCustomer.php';
+require_once __DIR__ . '/src/Model/JetOrderState.php';
+require_once __DIR__ . '/src/Model/JetSubmissionFailure.php';
+require_once __DIR__ . '/src/Model/JetSubmissionLog.php';
+require_once __DIR__ . '/src/Model/JetNativeConfirmation.php';
+require_once __DIR__ . '/src/Model/JetNativeOrder.php';
+require_once __DIR__ . '/src/Model/JetBankMessage.php';
+require_once __DIR__ . '/src/Model/JetMailTransport.php';
+require_once __DIR__ . '/src/Model/JetDeliveryBoundary.php';
+require_once __DIR__ . '/src/Model/JetSubmissionStore.php';
+require_once __DIR__ . '/src/Model/JetSubmissionLifecycle.php';
 
 /**
  * CreditJet Payment Module for PrestaShop 9.x
@@ -64,21 +86,6 @@ class Creditjet extends PaymentModule
             || preg_match('/1207|6310|6590|3gso|4thp|50[1-6]i|770s|802s|a wa|abac|ac(er|oo|s\-)|ai(ko|rn)|al(av|ca|co)|amoi|an(ex|ny|yw)|aptu|ar(ch|go)|as(te|us)|attw|au(di|\-m|r |s )|avan|be(ck|ll|nq)|bi(lb|rd)|bl(ac|az)|br(e|v)w|bumb|bw\-(n|u)|c55\/|capi|ccwa|cdm\-|cell|chtm|cldc|cmd\-|co(mp|nd)|craw|da(it|ll|ng)|dbte|dc\-s|devi|dica|dmob|do(c|p)o|ds(12|\-d)|el(49|ai)|em(l2|ul)|er(ic|k0)|esl8|ez([4-7]0|os|wa|ze)|fetc|fly(\-|_)|g1 u|g560|gene|gf\-5|g\-mo|go(\.w|od)|gr(ad|un)|haie|hcit|hd\-(m|p|t)|hei\-|hi(pt|ta)|hp( i|ip)|hs\-c|ht(c(\-| |_|a|g|p|s|t)|tp)|hu(aw|tc)|i\-(20|go|ma)|i230|iac( |\-|\/)|ibro|idea|ig01|ikom|im1k|inno|ipaq|iris|ja(t|v)a|jbro|jemu|jigs|kddi|keji|kgt( |\/)|klon|kpt |kwc\-|kyo(c|k)|le(no|xi)|lg( g|\/(k|l|u)|50|54|\-[a-w])|libw|lynx|m1\-w|m3ga|m50\/|ma(te|ui|xo)|mc(01|21|ca)|m\-cr|me(rc|ri)|mi(o8|oa|ts)|mmef|mo(01|02|bi|de|do|t(\-| |o|v)|zz)|mt(50|p1|v )|mwbp|mywa|n10[0-2]|n20[2-3]|n30(0|2)|n50(0|2|5)|n7(0(0|1)|10)|ne((c|m)\-|on|tf|wf|wg|wt)|nok(6|i)|nzph|o2im|op(ti|wv)|oran|owg1|p800|pan(a|d|t)|pdxg|pg(13|\-([1-8]|c))|phil|pire|pl(ay|uc)|pn\-2|po(ck|rt|se)|prox|psio|pt\-g|qa\-a|qc(07|12|21|32|60|\-[2-7]|i\-)|qtek|r380|r600|raks|rim9|ro(ve|zo)|s55\/|sa(ge|ma|mm|ms|ny|va)|sc(01|h\-|oo|p\-)|sdk\/|se(c(\-|0|1)|47|mc|nd|ri)|sgh\-|shar|sie(\-|m)|sk\-0|sl(45|id)|sm(al|ar|b3|it|t5)|so(ft|ny)|sp(01|h\-|v\-|v )|sy(01|mb)|t2(18|50)|t6(00|10|18)|ta(gt|lk)|tcl\-|tdg\-|tel(i|m)|tim\-|t\-mo|to(pl|sh)|ts(70|m\-|m3|m5)|tx\-9|up(\.b|g1|si)|utst|v400|v750|veri|vi(rg|te)|vk(40|5[0-3]|\-v)|vm40|voda|vulc|vx(52|53|60|61|70|80|81|83|85|98)|w3c(\-| )|webc|whit|wi(g |nc|nw)|wmlb|wonu|x700|yas\-|your|zeto|zte\-/i', substr($useragent, 0, 4));
     }
 
-    /**
-     * Remove bank payload delimiters from a field value.
-     *
-     * Bank email lines use ";" as end-of-field marker. Semicolons inside values
-     * break automated parsing, so they are stripped before the payload is built.
-     *
-     * @param mixed $value Raw field value
-     *
-     * @return string Sanitized value safe for bank payload rows
-     */
-    public static function sanitizeBankField($value): string
-    {
-        return str_replace(';', '', (string) $value);
-    }
-
     public static function getEurCurrencyId($context): ?int
     {
         $currency = $context->currency ?? null;
@@ -107,13 +114,24 @@ class Creditjet extends PaymentModule
 
     public static function getProductAmount($context, int $productId, int $combinationId, int $quantity): ?float
     {
-        if ($productId <= 0 || $quantity <= 0 || $combinationId < 0
-            || !Validate::isLoadedObject(new Product($productId, false, null, (int) $context->shop->id))) {
+        return self::getProductPricing($context, $productId, $combinationId, $quantity)['amount'] ?? null;
+    }
+
+    public static function getProductPricing($context, int $productId, int $combinationId, int $quantity): ?array
+    {
+        if ($productId <= 0 || $quantity <= 0 || $combinationId < 0) {
+            return null;
+        }
+        $shopId = (int) $context->shop->id;
+        $product = new Product($productId, false, null, $shopId);
+        if (!Validate::isLoadedObject($product) || !$product->active || !$product->available_for_order
+            || !$product->isAssociatedToShop($shopId) || ($combinationId === 0 && $product->hasAttributes())) {
             return null;
         }
         if ($combinationId > 0) {
-            $combination = new Combination($combinationId, null, (int) $context->shop->id);
-            if (!Validate::isLoadedObject($combination) || (int) $combination->id_product !== $productId) {
+            $combination = new Combination($combinationId, null, $shopId);
+            if (!Validate::isLoadedObject($combination) || (int) $combination->id_product !== $productId
+                || !$combination->isAssociatedToShop($shopId)) {
                 return null;
             }
         }
@@ -132,7 +150,12 @@ class Creditjet extends PaymentModule
         );
         $amount = (float) $unitPrice * $quantity;
 
-        return is_finite($amount) && $amount > 0 ? round($amount, 2) : null;
+        if (!is_finite($amount) || $amount <= 0) {
+            return null;
+        }
+        $net = Product::getPriceStatic($productId, false, $combinationId ?: null, quantity: $quantity, context: $context);
+
+        return ['amount' => round($amount, 2), 'unit' => (float) $unitPrice, 'unit_net' => JetFinancialRules::number($net)];
     }
 
     public static function matchesPrice($submitted, float $native): bool
@@ -144,6 +167,7 @@ class Creditjet extends PaymentModule
     public static function rejectFinancing(string $code, array $details = []): never
     {
         header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
         exit(json_encode(['success' => 'unsuccess', 'code' => $code] + $details));
     }
 
@@ -154,8 +178,44 @@ class Creditjet extends PaymentModule
         'ActionFrontControllerSetMedia',
         'displayProductAdditionalInfo',
         'displayShoppingCart',
-        'paymentOptions'
+        'paymentOptions',
+        'actionEmailSendBefore',
+        'displayPaymentReturn',
     ];
+
+    public function hookActionEmailSendBefore(array $params): bool
+    {
+        return JetNativeConfirmation::allow($params);
+    }
+
+    public function hookDisplayPaymentReturn(array $params): string
+    {
+        $order = $params['order'] ?? null;
+        if (!$order instanceof Order || !Validate::isLoadedObject($order) || $order->module !== $this->name
+            || (int) $order->id_shop !== (int) $this->context->shop->id
+            || !(new JetSubmissionStore())->isManualCheckoutReceipt($order)) {
+            return '';
+        }
+
+        return '<p>' . htmlspecialchars(JetDeliveryBoundary::MANUAL_MESSAGE, ENT_QUOTES, 'UTF-8') . '</p>';
+    }
+
+    protected function deliveryBoundary(): JetDeliveryBoundary
+    {
+        return new JetDeliveryBoundary();
+    }
+
+    public function submissionLifecycle(): JetSubmissionLifecycle
+    {
+        return new JetSubmissionLifecycle($this, new JetSubmissionStore(), $this->deliveryBoundary());
+    }
+
+    public static function respondStandaloneSubmission(array $result): never
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        exit(json_encode(array_intersect_key($result, array_flip(['success', 'code', 'message']))));
+    }
 
     /**
      * Constructor
@@ -205,7 +265,9 @@ class Creditjet extends PaymentModule
     {
         return parent::install()
             && $this->installDb()
+            && JetOrderState::install()
             && $this->registerHooks()
+            && (Configuration::get('JET_COUNT') !== false || Configuration::updateValue('JET_COUNT', 1))
             && Configuration::updateValue(
                 'CREDITJET_NAME',
                 'PB Personal Finance'
@@ -375,13 +437,19 @@ class Creditjet extends PaymentModule
      */
     public function hookActionFrontControllerSetMedia($params)
     {
+        if (in_array($this->context->controller->php_self, ['product', 'cart', 'order'], true)) {
+            $this->context->controller->registerJavascript(
+                'module-creditjet-basket-js',
+                'modules/' . $this->name . '/js/creditjet_basket.js',
+                ['priority' => 199, 'position' => 'bottom']
+            );
+        }
         if ('product' === $this->context->controller->php_self) {
             $this->context->controller->registerJavascript(
                 'module-creditjet-product-js',
                 'modules/' . $this->name . '/js/creditjet_product.js',
                 [
                     'priority' => 200,
-                    'attribute' => 'async',
                     'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/js/creditjet_product.js')
                 ]
             );
@@ -410,7 +478,6 @@ class Creditjet extends PaymentModule
                 'modules/' . $this->name . '/js/creditjet_cart.js',
                 [
                     'priority' => 200,
-                    'attribute' => 'async',
                     'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/js/creditjet_cart.js')
                 ]
             );
@@ -430,7 +497,6 @@ class Creditjet extends PaymentModule
                 'modules/' . $this->name . '/js/creditjet_checkout.js',
                 [
                     'priority' => 200,
-                    'attribute' => 'async',
                     'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/js/creditjet_checkout.js')
                 ]
             );
@@ -490,7 +556,7 @@ class Creditjet extends PaymentModule
             $jet_name = $jetCustomer->firstname;
             $jet_lastname = $jetCustomer->lastname;
             $jet_email = $jetCustomer->email;
-            $jet_phone = $jetCustomer->getAddresses($this->context->language->id)[0]['phone'];
+            $jet_phone = $jetCustomer->getAddresses($this->context->language->id)[0]['phone'] ?? '';
         }
 
         if (self::isMobileDevice()) {
@@ -513,7 +579,11 @@ class Creditjet extends PaymentModule
 
         $this->context->smarty->assign([
             'modules_dir' => $this->context->link->getBaseLink() . 'modules/',
-            'static_token' => \Tools::getToken(),
+            'static_token' => JetRequestIntegrity::issue($this->context, 'calculate.product'),
+            'jet_submit_token' => JetRequestIntegrity::issue($this->context, 'submit.product'),
+            'jet_owned_address' => JetApplicationCustomer::ownedAddress($this->context) !== null,
+            'jet_address_required_message' => JetApplicationCustomer::REQUIRED,
+            'jet_address_invalid_message' => JetApplicationCustomer::INVALID_ADDRESS,
             'jet_gap' => $jet_gap,
             'jet_card_in' => $jet_card_in,
             'zaiavka1jet_text' => $zaiavka1jet_text,
@@ -554,7 +624,7 @@ class Creditjet extends PaymentModule
         }
 
         $jet_status = (int)Configuration::get('JET_STATUS_IN');
-        if ($jet_status == 0) {
+        if ($jet_status !== 1) {
             return null;
         }
 
@@ -567,18 +637,17 @@ class Creditjet extends PaymentModule
         $jet_card_in = (int)Configuration::get("JET_CARD_IN");
         $is_vnoska = (int)Configuration::get("JET_VNOSKA");
 
-        $jet_price = round((float) $cart->getOrderTotal(true, Cart::BOTH), 2);
-
         $jet_sign = 'евро';
 
         try {
-            if (!is_finite($jet_price) || $jet_price < JetFinancialRules::minimumPrincipal(Configuration::get('JET_MINPRICE'))) {
-                return null;
-            }
-            $jet_vnoski = JetFinancialRules::initialTerm($jet_price, Configuration::get('JET_VNOSKI_DEFAULT'));
+            $basket = JetBasketEligibility::fromCart($cart);
+            $schemes = $basket->initialSchemes();
         } catch (DomainException $error) {
-            return null;
+            // Classic refreshes cart totals without rerunning this hook.
+            $schemes = [];
         }
+        $regular = $schemes['jet']['calculation'] ?? null;
+        $card = $schemes['jet_card']['calculation'] ?? null;
 
         $jet_name = "";
         $jet_lastname = "";
@@ -589,7 +658,7 @@ class Creditjet extends PaymentModule
             $jet_name = $jetCustomer->firstname;
             $jet_lastname = $jetCustomer->lastname;
             $jet_email = $jetCustomer->email;
-            $jet_phone = $jetCustomer->getAddresses($this->context->language->id)[0]['phone'];
+            $jet_phone = $jetCustomer->getAddresses($this->context->language->id)[0]['phone'] ?? '';
         }
 
         if (self::isMobileDevice()) {
@@ -612,7 +681,11 @@ class Creditjet extends PaymentModule
 
         $this->context->smarty->assign([
             'modules_dir' => $this->context->link->getBaseLink() . 'modules/',
-            'static_token' => \Tools::getToken(),
+            'static_token' => JetRequestIntegrity::issue($this->context, 'calculate.cart'),
+            'jet_submit_token' => JetRequestIntegrity::issue($this->context, 'submit.cart'),
+            'jet_owned_address' => JetApplicationCustomer::ownedAddress($this->context) !== null,
+            'jet_address_required_message' => JetApplicationCustomer::REQUIRED,
+            'jet_address_invalid_message' => JetApplicationCustomer::INVALID_ADDRESS,
             'jet_card_in' => $jet_card_in,
             'zaiavka1jet_text' => $zaiavka1jet_text,
             'is_vnoska' => $is_vnoska,
@@ -622,7 +695,10 @@ class Creditjet extends PaymentModule
             'jet_Mask' => $jet_Mask,
             'jet_column_left' => $jet_column_left,
             'jet_column_right' => $jet_column_right,
-            'jet_vnoski' => $jet_vnoski,
+            'jet_cart_source' => isset($basket) ? $basket->fingerprint() : '',
+            'jet_regular' => $regular ? JetBasketEligibility::formatCalculation($regular) : null,
+            'jet_card' => $card ? JetBasketEligibility::formatCalculation($card) : null,
+            'jet_vnoski' => $regular['jet_vnoski'] ?? $card['jet_vnoski'] ?? '',
             'obshto_credit_text' => $obshto_credit_text,
             'obshto_plashtania' => $obshto_plashtania,
             'jet_name' => $jet_name,
@@ -647,26 +723,19 @@ class Creditjet extends PaymentModule
     public function hookPaymentOptions($params)
     {
         $cart = $params['cart'] ?? null;
-        if (self::getEurCartCurrencyId($this->context, $cart) === null || $cart->isVirtualCart()) {
+        if (self::getEurCartCurrencyId($this->context, $cart) === null) {
             return [];
         }
 
         $jet_status_in = (int)Configuration::get('JET_STATUS_IN');
-        $jet_card_in = (int)Configuration::get('JET_CARD_IN');
-
-        if ($jet_status_in == 0) {
+        if ($jet_status_in !== 1) {
             return [];
         }
-
-        $jet_price = round((float) $cart->getOrderTotal(true, Cart::BOTH), 2);
 
         $jet_sign = 'евро';
 
         try {
-            if (!is_finite($jet_price) || $jet_price < JetFinancialRules::minimumPrincipal(Configuration::get('JET_MINPRICE'))) {
-                return [];
-            }
-            $jet_vnoski = JetFinancialRules::initialTerm($jet_price, Configuration::get('JET_VNOSKI_DEFAULT'));
+            $schemes = JetBasketEligibility::fromCart($cart)->initialSchemes();
         } catch (DomainException $error) {
             return [];
         }
@@ -680,30 +749,29 @@ class Creditjet extends PaymentModule
         }
 
         $this->context->smarty->assign([
-            'static_token' => \Tools::getToken(),
-            'static_token_card' => \Tools::getToken(),
+            'static_token' => JetRequestIntegrity::issue($this->context, 'calculate.checkout'),
+            'static_token_card' => JetRequestIntegrity::issue($this->context, 'calculate.checkout'),
+            'jet_checkout_submit_token' => JetRequestIntegrity::issue($this->context, 'submit.checkout'),
+            'jet_checkout_cart_id' => (int) $cart->id,
             'jet_column_left' => $jet_column_left,
             'jet_sign' => $jet_sign,
             'jet_column_right' => $jet_column_right,
-            'jet_vnoski' => $jet_vnoski,
-            'jet_action' => $this->context->link->getModuleLink($this->name, 'validation', ['jet_card' => 0], true),
-            'jet_action_card' => $this->context->link->getModuleLink($this->name, 'validation', ['jet_card' => 1], true)
+            'jet_action' => $this->context->link->getModuleLink($this->name, 'validation', [], true),
+            'jet_action_card' => $this->context->link->getModuleLink($this->name, 'validation', [], true)
         ]);
 
         $payment_options = [];
 
-        $newOption_JET = new PaymentOption();
-        $newOption_JET->setModuleName($this->name);
-        $newOption_JET->setCallToActionText($this->displayName);
-        $newOption_JET->setAdditionalInformation($this->fetch('module:creditjet/views/templates/hook/jet_checkout.tpl'));
-        $payment_options[] = $newOption_JET;
-
-        if ($jet_card_in == 1) {
-            $newOption_JET_CARD = new PaymentOption();
-            $newOption_JET_CARD->setModuleName($this->name . 'card');
-            $newOption_JET_CARD->setCallToActionText($this->displayName_card);
-            $newOption_JET_CARD->setAdditionalInformation($this->fetch('module:creditjet/views/templates/hook/jet_checkout_card.tpl'));
-            $payment_options[] = $newOption_JET_CARD;
+        foreach (['jet' => '', 'jet_card' => '_card'] as $channel => $suffix) {
+            if (empty($schemes[$channel]['valid'])) {
+                continue;
+            }
+            $this->context->smarty->assign(['jet_vnoski' => $schemes[$channel]['calculation']['jet_vnoski']]);
+            $option = new PaymentOption();
+            $option->setModuleName($this->name . ($suffix ? 'card' : ''));
+            $option->setCallToActionText($suffix ? $this->displayName_card : $this->displayName);
+            $option->setAdditionalInformation($this->fetch('module:creditjet/views/templates/hook/jet_checkout' . $suffix . '.tpl'));
+            $payment_options[] = $option;
         }
 
         return $payment_options;

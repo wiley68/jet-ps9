@@ -1,7 +1,8 @@
 <div id="jet-product-button-container" class="creditjet-product-button-scope" style="padding-top:{$jet_gap}px;">
     <input type="hidden" id="jet_product_id" value="{$jet_id_product}" />
     <input type="hidden" id="jet_card_in" value="{$jet_card_in}" />
-    <input type="hidden" id="jet_static_token" value="{$static_token}" />
+    <input type="hidden" id="jet_static_token" value="{$static_token|escape:'html':'UTF-8'}" />
+    <input type="hidden" id="jet_submit_token" value="{$jet_submit_token|escape:'html':'UTF-8'}" />
 
     <div id="jet_alert_overlay" class="jet_alert_overlay"></div>
     <div id="jet_alert_box"></div>
@@ -217,6 +218,21 @@
                                     autocomplete="off" value="" />
                             </div>
                         </div>
+                        {if !$jet_owned_address}
+                            <div class="jet_row">
+                                <div class="{$jet_column_left}">
+                                    <label for="jet_address">Адрес</label> *
+                                </div>
+                                <div class="jet_column_right">
+                                    <input class="jet_input_text_active jet_left" type="text" id="jet_address"
+                                        name="jet_address" autocomplete="street-address" maxlength="128" required
+                                        aria-describedby="jet_address_error"
+                                        data-required-message="{$jet_address_required_message|escape:'html':'UTF-8'}"
+                                        data-invalid-message="{$jet_address_invalid_message|escape:'html':'UTF-8'}" />
+                                    <span id="jet_address_error" role="alert"></span>
+                                </div>
+                            </div>
+                        {/if}
                         <div class="jet_row">
                             <div class="{$jet_column_left}">
                                 Мобилен телефон *

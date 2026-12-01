@@ -8,7 +8,7 @@ php -n tests/bank-protocol.php
 
 The runner compares the original subject and plain-text body byte for byte against `fixtures/ps9-bank-protocol-v2.0.2.json`. That file was captured from JET-PS9 2.0.2 at `c063ddee3aff9023a4e62d6b3cf52e8cfd585f70`. Keep the capture fixed when changing production code. JSON `\r\n` escapes decode to CRLF bytes. No line-ending or Unicode normalisation is applied.
 
-Each test runs the working-tree `JetSend::initContent()`, `JetSendCart::initContent()` or Checkout `validation::postProcess()` in a fresh PHP process. The worker loads the real `Creditjet::sanitizeBankField()` and substitutes the actual `mails/bg/ordersend.txt` template at an in-memory `Mail::Send()` boundary. The worker requires the native PHP `mail()` function to be disabled, loads no PrestaShop bootstrap, and accepts only synthetic `.invalid` addresses. Database, configuration, order creation, redirect and cart deletion use local doubles.
+Each test runs the working-tree `JetSend::initContent()`, `JetSendCart::initContent()` or Checkout `validation::postProcess()` in a fresh PHP process. The real controllers authorize and claim the attempt and reconcile the native order doubles before calling the mocked delivery boundary. The mock renders the actual `mails/bg/ordersend.txt` template in memory. The worker requires PHP `mail()` to be disabled and loads no storefront bootstrap. All records and addresses are synthetic.
 
 This command prints one synthetic capture without writing a fixture.
 
@@ -31,7 +31,7 @@ The six original captures used EUR display mode 3. The test now supplies a nativ
 
 The frozen subject is `PS9-FIXTURE, онлайн заявка по поръчка - 42`. The body covers the UTF-8 headings and fields, unmasked synthetic EGN, leading zeroes, item and Card blocks, exact spacing, delimiters, blank lines, and final `;\r\n`. There is no date field in these messages. Product and Cart interpolate the incoming installment text. Checkout formats it to two decimals. The fixture supplies canonical two-decimal inputs for all six cases. Cart and Checkout produce identical bytes for the equivalent inputs above, and each still runs through its own controller.
 
-Product and Cart use the guest branches. Their bank messages are assembled before the logged-in order branch. Checkout uses a mocked valid cart, customer and order result. Only the bank-bound message is compared. Merchant payloads, standalone order behavior, cart mutation, status, temporary settings and application validation are outside this regression. The English and HTML templates also contain only `{message}` at baseline. They were inspected as source; the executed cases use the Bulgarian plain-text template. The test does not run the PrestaShop mailer or verify MIME headers, SMTP effects, locale selection or bank ingestion.
+Product and Cart exercise mocked guest customer, address, and native order creation. Checkout uses mocked native customer and cart data. Every scenario checks that order creation preceded delivery and that the native JET confirmation was suppressed. The bytes compared are the bank-bound subject and Bulgarian plain-text body. MIME headers, SMTP behavior, locale selection, bank ingestion and secondary notification content require separate acceptance.
 
 ## Pinned JET-WOO notification expectations
 
@@ -68,7 +68,7 @@ Source `includes/jet-submission-mail.php:93`.
 | Customer, automatic | Automatic introduction + `\r\n` + masked body |
 | Customer, manual | Manual introduction + `\r\n` + masked body |
 
-The reference passes the subject and headers to separate recipient-specific `wp_mail()` calls. Each secondary attempt validates a single recipient address and has its own exception boundary. The bank list is validated before sending and deduplicated within the list. Cross-group address overlap is not checked by these helpers. The PS9 owner requirement still forbids routing an unmasked bank message to a merchant or customer notification address. The bank protocol remains the PS9 contract.
+The reference passes the subject and headers to separate recipient-specific `wp_mail()` calls. Each secondary attempt validates a single recipient address and has its own exception boundary. The bank list is validated before sending and deduplicated within the list. Under revised D09, PS9 sends the frozen bank message to every validated bank address. A merchant or customer address on that list also remains eligible for its separate masked notification.
 
 ### Reference regressions
 
@@ -106,4 +106,85 @@ The controller cases use native-pricing doubles for Product, Cart and Checkout. 
 
 The Checkout JavaScript test uses those controller responses with a minimal DOM and jQuery double. It covers distinct Card installment, annual interest and APR values, cent-precision input, available term options and ignored outdated calculation responses. It does not boot a PrestaShop storefront.
 
-Promotion cases retain the legacy basket selector. Per-line basket eligibility is assigned to ALIGN-05. Complete submission reconciliation, verified offers, sequencing and recipient isolation are assigned to ALIGN-06.
+The promotion cases in this suite exercise Product. The ALIGN-05 suite below exercises the shared per-line basket selector.
+
+## PS9-ALIGN-05 Cart and Checkout eligibility
+
+```sh
+php -n tests/basket-eligibility.php
+node tests/cart-eligibility.cjs
+set -o pipefail
+php -n tests/financial-rules.php --checkout-json | node tests/checkout-financial.cjs
+```
+
+The PHP test calls the Cart and Checkout controllers and hooks through native cart doubles. It compares exact-term and discovery outcomes with the pinned JET-WOO evaluator. The browser scripts run with offline DOM and request doubles. Checkout uses the native payment step to render the list of payment methods. Native cart, delivery and step events invalidate existing calculator forms. The term and down payment carry across a native payment-step reload for the same cart. Run native PrestaShop and browser acceptance during the designated Front Office stages.
+
+The basket source retains the native tax-inclusive total, its tax-exclusive counterpart, native product lines and quantities, carrier selection, cart-rule IDs, and native totals for discounts, shipping and wrapping. The browser returns a source fingerprint for freshness checks. Submission always reads the live cart and reevaluates the submitted channel and term. Verified offers, durable submission claims, replay protection, atomic counters and delivery integrity belong to ALIGN-06. Native One Page Checkout integration and acceptance belong to ALIGN-09.
+
+### Release-blocking ALIGN-06 dependency
+
+```sh
+php -n tests/known-cart-order-composition.php
+```
+
+Before ALIGN-06C this reproduction exited with status 1 because standalone Cart created a €449.35 order from a cart worth €439.35. It now checks that both standalone Cart and standard Checkout preserve the €439.35 persisted gross and the €413.85 bank principal after a €25.50 down payment.
+
+## PS9-ALIGN-06B verified offers and request integrity
+
+```sh
+php -n tests/verified-offers.php
+node tests/product-offers.cjs
+```
+
+The offline controller doubles obtain signed offers from the production calculator and use those offers for submission. They cover both channels in Product, Cart and standard Checkout, 30-minute expiry, action and session isolation, stale native prices and adjustments, identity and consents, and standalone Address validation. Rejection assertions cover the bank counter, notifications, customer and address creation, native cart effects, orders and database writes. The frozen bank comparison uses the same production verification path.
+
+## PS9-ALIGN-06C submission and order lifecycle
+
+```sh
+php -n tests/submission-lifecycle.php
+php -n tests/known-cart-order-composition.php
+php -n tests/bank-protocol.php
+```
+
+The lifecycle cases use native customer, cart, order, hook and cookie doubles. They exercise owner and address handling, durable holds for unexpected split orders, virtual and mixed carts, pre-delivery reconciliation, durable replay, recovery from injected failures, manual registration, and install/uninstall behavior. The mail isolation test runs an unrelated confirmation in a separate PHP process while the JET operation is active.
+
+The optional `tests/submission-counter-sql.php` takes the Unix socket of a new, empty, network-disabled MySQL instance under `/tmp/jet06c-sql.*` and creates a synthetic schema there. It runs eight independent PHP workers against the actual installation SQL and production claim and reservation queries. The test substitutes only the PrestaShop database facade and configuration. Store runtime and SMTP are outside its scope.
+
+## PS9-ALIGN-06D email delivery and privacy
+
+```sh
+php -n tests/mail-delivery.php
+php -n tests/bank-protocol.php
+php -n tests/submission-lifecycle.php
+php -n tests/known-cart-order-composition.php
+node tests/cart-eligibility.cjs
+node tests/product-offers.cjs
+```
+
+The six flows use the production serializer, routing policy and submission state machine with intercepted PrestaShop and bundled Symfony effects. Tests capture synthetic MIME and envelopes, compare the decoded subject and body with the frozen fixture, and compare the notification bodies with the pinned Woo helper. SMTP settings and TLS command sequencing are exercised with doubles. Native Symfony serialization and shop MTA behavior require runtime acceptance.
+
+JET sends individually addressed plain-text UTF-8 messages using the shop's configured PrestaShop sendmail or SMTP transport. The module uses an explicit envelope and base64 transfer encoding to preserve decoded CRLF through sendmail. It uses the configured shop sender address, the Woo merchant identifier as the display name, and the shop's configured DKIM signing when available. The module's messages bypass the native template and email-log pipeline. Local transport acceptance means that the configured next hop accepted the message.
+
+Bank deduplication compares both parts of each validated ASCII address case-insensitively. The first validated spelling is used in the envelope. A bank address shared with a merchant or customer receives the original bank message and remains eligible for the separate masked notice. Bank list validation covers every entry before delivery.
+
+Only the EGN row is masked. If the full identifier still appears in the masked content or in an applicable addressing field or subject, the module withholds the notice. Submission records hold keyed proofs, state codes and counts. A process interrupted after recording the primary outcome can resume permitted cleanup from the same authorized token. Secondary notices whose outcomes could not be recorded remain unconfirmed and are never resent on replay. The development installation SQL includes the mail-result column used by this stage.
+
+## PS9-ALIGN-06E-A-R1 integrated remediation
+
+```sh
+php -n tests/integrated-remediation.php
+```
+
+The suite changes synthetic cart data at three points between offer verification and persisted-order reconciliation. It also checks native cart isolation, non-throwing cookie failures, Product purchasability, selected Checkout contacts, durable manual receipts, SMTP failures before and after DATA, copied free text, shipment exclusions, and recipient configuration. The separate legacy catalog fixture covers the original removal of semicolons without changing the frozen bank fixture.
+
+A successful native cookie write confirms that the server emitted the change. Browser persistence is verified on a subsequent request. Native hooks or concurrent writers can still change cart text after the last pre-order read. The post-order read detects changes to that cart text before delivery and retains created records for review.
+
+## PS9-ALIGN-06E-A-R5 guest Cart recovery and single-order shipping
+
+```sh
+php -n tests/submission-recovery-shipping.php
+```
+
+The suite retries a synthetic guest Cart application after counter allocation fails, including through the Cart controller after the shopper's active cart has changed. It verifies the original authorization and body, preserved native records and reservation, and read-only completed replay. It checks paid and free physical shipping, virtual-only orders and mixed or multi-product baskets that produce a single native order.
+
+PrestaShop's package count is used to reject predictable splits. The submission is held if more than one native order already exists, including during recovery. The carrier rows and order headers in the coordinated split regression still agree and preserve the original combined totals. The regression verifies that this split cannot reach the counter or delivery.
