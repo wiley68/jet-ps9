@@ -191,6 +191,21 @@ if ($operation === 'render') {
             'jet_card' => $context->smarty->variables['jet_card']['jet_vnoski'] ?? null,
         ],
     ];
+    if ($page === 'checkout' && ($case['checkoutForms'] ?? false)) {
+        $rendered['options'] = $result;
+        $rendered['variables'] = $context->smarty->variables;
+    }
+    return;
+}
+
+if ($operation === 'checkout-browser-quote') {
+    $rendered = fixtureQuote($context, $module, $case['post'], $case['quoteTime'] ?? null);
+    return;
+}
+
+if ($operation === 'checkout-browser-post') {
+    parse_str($case['body'], $_POST);
+    $controller->postProcess();
     return;
 }
 

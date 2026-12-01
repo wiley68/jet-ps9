@@ -188,3 +188,19 @@ php -n tests/submission-recovery-shipping.php
 The suite retries a synthetic guest Cart application after counter allocation fails, including through the Cart controller after the shopper's active cart has changed. It verifies the original authorization and body, preserved native records and reservation, and read-only completed replay. It checks paid and free physical shipping, virtual-only orders and mixed or multi-product baskets that produce a single native order.
 
 PrestaShop's package count is used to reject predictable splits. The submission is held if more than one native order already exists, including during recovery. The carrier rows and order headers in the coordinated split regression still agree and preserve the original combined totals. The regression verifies that this split cannot reach the counter or delivery.
+
+## PS9-ALIGN-06E-B05-F01 native Checkout submission
+
+```sh
+node tests/checkout-submission.cjs
+```
+
+Set `JET_TEST_PHP` to select a different PHP CLI. The test runs the production Checkout scripts with the PrestaShop 9.2.1 event sequence and the module's actual form templates and payment registration. It sends the serialized form body to the real validation controller in the isolated PHP fixture for guest and authenticated Regular and Card. All orders and mail effects use test doubles.
+
+The F02 regression emits `changedCheckoutStep` from the confirming click before Core starts checking cart orderability. It exercises cart discovery and the signed quote arriving before or after Core's synthetic submit. Continuation requires a single POST for the confirmed source and terms. A changed cart source requires another click, and changes to terms, consent, payment channel or form block the previous confirmation.
+
+The F03 cache regression uses the real module asset hook and PrestaShop's native JavaScript manager and CCC reducer. It leaves a legacy bundle in a temporary directory, keeps the CCC version fixed and verifies that the current registration selects a new bundle containing F02 continuation. Pass a directory extracted from the PrestaShop 9.2.1 release ZIP. The test only reads the release files and writes a temporary fixture.
+
+```sh
+php tests/checkout-ccc.php /path/to/extracted/prestashop-9.2.1
+```

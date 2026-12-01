@@ -483,6 +483,8 @@ class Creditjet extends PaymentModule
             );
         }
         if ('order' === $this->context->controller->php_self) {
+            // PrestaShop CCC keys on asset paths, independently of per-file versions.
+            $checkoutScript = '/js/creditjet_checkout_payment.js';
             $this->context->controller->registerStylesheet(
                 'module-creditjet-checkout-css',
                 'modules/' . $this->name . '/css/creditjet_checkout.css',
@@ -494,10 +496,10 @@ class Creditjet extends PaymentModule
             );
             $this->context->controller->registerJavascript(
                 'module-creditjet-checkout-js',
-                'modules/' . $this->name . '/js/creditjet_checkout.js',
+                'modules/' . $this->name . $checkoutScript,
                 [
                     'priority' => 200,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/js/creditjet_checkout.js')
+                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . $checkoutScript)
                 ]
             );
         }
@@ -748,16 +750,15 @@ class Creditjet extends PaymentModule
             $jet_column_right = "jet_column_right";
         }
 
+        $action = $this->context->link->getModuleLink($this->name, 'validation', [], true);
         $this->context->smarty->assign([
             'static_token' => JetRequestIntegrity::issue($this->context, 'calculate.checkout'),
-            'static_token_card' => JetRequestIntegrity::issue($this->context, 'calculate.checkout'),
             'jet_checkout_submit_token' => JetRequestIntegrity::issue($this->context, 'submit.checkout'),
             'jet_checkout_cart_id' => (int) $cart->id,
             'jet_column_left' => $jet_column_left,
             'jet_sign' => $jet_sign,
             'jet_column_right' => $jet_column_right,
-            'jet_action' => $this->context->link->getModuleLink($this->name, 'validation', [], true),
-            'jet_action_card' => $this->context->link->getModuleLink($this->name, 'validation', [], true)
+            'jet_action' => $action,
         ]);
 
         $payment_options = [];
@@ -770,7 +771,8 @@ class Creditjet extends PaymentModule
             $option = new PaymentOption();
             $option->setModuleName($this->name . ($suffix ? 'card' : ''));
             $option->setCallToActionText($suffix ? $this->displayName_card : $this->displayName);
-            $option->setAdditionalInformation($this->fetch('module:creditjet/views/templates/hook/jet_checkout' . $suffix . '.tpl'));
+            $option->setAction($action);
+            $option->setForm($this->fetch('module:creditjet/views/templates/hook/jet_checkout' . $suffix . '.tpl'));
             $payment_options[] = $option;
         }
 

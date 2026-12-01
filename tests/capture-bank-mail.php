@@ -612,7 +612,7 @@ class Customer
 
     public function isLogged(bool $withGuest = false): bool
     {
-        return $this->id === 51 && self::$logged;
+        return $this->id === 51 && self::$logged && (!$this->is_guest || $withGuest);
     }
 
     public function getAddresses(int $lang): array
@@ -996,6 +996,8 @@ class Link
 class FixturePaymentOption
 {
     public string $moduleName;
+    public string $action;
+    public string $form;
     public int $term;
 
     public function setModuleName(string $name): void
@@ -1004,8 +1006,10 @@ class FixturePaymentOption
     }
 
     public function setCallToActionText(string $text): void {}
-    public function setAdditionalInformation(string $html): void
+    public function setAction(string $action): void { $this->action = $action; }
+    public function setForm(string $html): void
     {
+        $this->form = $html;
         $this->term = Module::$fixtureModule->context->smarty->variables['jet_vnoski'];
     }
 }

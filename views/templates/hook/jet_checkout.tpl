@@ -1,4 +1,4 @@
-<form action="{$jet_action}" method="post" data-jet-checkout="jet_" data-jet-cart="{$jet_checkout_cart_id}">
+<form action="{$jet_action|escape:'html':'UTF-8'}" method="post" data-jet-checkout="jet_" data-jet-cart="{$jet_checkout_cart_id}">
     <input type="hidden" id="jet_static_token" value="{$static_token}" />
     <input type="hidden" name="jet_token" value="{$jet_checkout_submit_token|escape:'html':'UTF-8'}" />
     <input type="hidden" name="jet_card" value="0" />
@@ -116,13 +116,13 @@
             </div>
             <div class="jet_column_right">
                 <input class="jet_input_text_active jet_left" type="text" id="jet_egn" name="jet_egn"
-                    maxlength="10" autocomplete="off" inputmode="numeric" />
+                    required pattern="[0-9]{ldelim}10{rdelim}" maxlength="10" autocomplete="off" inputmode="numeric" />
             </div>
         </div>
         <div class="jet_hr"></div>
         <div class="jet_row_footer">
             <div style="padding-bottom: 5px;">
-                <input type="checkbox" name="jet_uslovia" value="1" id="jet_uslovia" class="jet_uslovia" />
+                <input type="checkbox" name="jet_uslovia" value="1" id="jet_uslovia" class="jet_uslovia" required />
                 &nbsp;&nbsp;&nbsp;
                 <a href="https://www.postbank.bg/common-conditions-PFBG" class="jet_uslovia_a"
                     title="Условия за кандидатстване на ПБ Лични Финанси" target="_blank">
@@ -130,7 +130,7 @@
                 </a>
             </div>
             <div>
-                <input type="checkbox" name="jet_uslovia1" value="1" id="jet_uslovia1" class="jet_uslovia" />
+                <input type="checkbox" name="jet_uslovia1" value="1" id="jet_uslovia1" class="jet_uslovia" required />
                 &nbsp;&nbsp;&nbsp;
                 <a href="https://www.postbank.bg/Personal-Data-PFBG-retailers" class="jet_uslovia_a"
                     title="Регламент (ЕС) 2016/679 от 27 април 2016 г. за защита на физическите лица по отношение на обработката на лични данни и за свободното движение на такива данни и за отмяна на Директива 95/46 / ЕО"
@@ -140,7 +140,6 @@
                         такива данни и за отмяна на Директива 95/46 / ЕО</span>
                 </a>
             </div>
-            <button type="submit" id="jet_btn_pay" disabled class="btn btn-primary">Изпрати заявката</button>
         </div>
     </div>
 </form>
