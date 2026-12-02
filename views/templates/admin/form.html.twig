@@ -3,6 +3,9 @@
 {% block extra_stylesheets %}
     {{ parent() }}
     <link rel="stylesheet" href="{{ constant('__PS_BASE_URI__') }}modules/creditjet/views/css/creditjetAdmin.css?v={{ cssVersion }}">
+    {% if activeTab == 'visual' %}
+        <link rel="stylesheet" href="{{ constant('__PS_BASE_URI__') }}modules/creditjet/css/creditjet_wide_button.css?v={{ buttonCssVersion }}">
+    {% endif %}
 {% endblock %}
 
 {% block content %}
@@ -31,32 +34,24 @@
                 {% form_theme settingsForm '@PrestaShop/Admin/TwigTemplateForm/prestashop_ui_kit.html.twig' %}
                 {{ form_start(settingsForm, {attr: {id: 'creditjet-settings'}}) }}
                 {{ form_errors(settingsForm) }}
-                {% for field in settingsForm|filter(field => field.vars.name != '_token') %}
+                {% for field in settingsForm|filter(field => field.vars.name != '_token'
+                    and (activeTab != 'visual' or field.vars.name in ['jet_gap', 'jet_z1'])) %}
                     {% set isSwitch = activeTab == 'management' %}
                     <div class="jet_form_group">
                         {% if isSwitch %}
                             <label for="{{ field.vars.id }}_switch">{{ field.vars.label }}</label>
+                        {% elseif field.vars.name == 'jet_id' %}
+                            {% set merchantRequired = settingsForm.jet_email.vars.value|trim(" \t") != '' %}
+                            <label class="form-control-label" for="{{ field.vars.id }}">{{ field.vars.label }}<span
+                                class="jet_required_marker" data-jet-merchant-required aria-hidden="true"{{ merchantRequired ? '' : ' hidden' }}> *</span></label>
                         {% else %}
                             {{ form_label(field) }}
                         {% endif %}
                         <div class="jet_control">
                             {% if isSwitch %}
-                                {% set on = field.vars.value == '1' %}
-                                {% set statusSwitch = field.vars.name == 'jet_status_in' %}
-                                {% set labelOn = statusSwitch ? 'Включен' : 'Да' %}
-                                {% set labelOff = statusSwitch ? 'Изключен' : 'Не' %}
-                                {{ form_widget(field) }}
-                                <button type="button" class="jet_switch{{ on ? ' is-on' }}"
-                                        id="{{ field.vars.id }}_switch" role="switch"
-                                        aria-checked="{{ on ? 'true' : 'false' }}" aria-label="{{ field.vars.label }}"
-                                        aria-describedby="{{ field.vars.id }}_help"
-                                        data-jet-toggle-for="{{ field.vars.id }}"
-                                        data-jet-label-on="{{ labelOn }}" data-jet-label-off="{{ labelOff }}"
-                                        {{ canUpdate ? '' : 'disabled' }}>
-                                    <span class="jet_switch_track" aria-hidden="true"><span></span></span>
-                                    <span class="jet_switch_state">{{ on ? labelOn : labelOff }}</span>
-                                </button>
-                                {{ form_help(field) }}
+                                {% include '@Modules/creditjet/views/templates/admin/switch.html.twig' %}
+                            {% elseif field.vars.name == 'jet_id' %}
+                                {{ form_widget(field, {attr: {'aria-required': merchantRequired ? 'true' : 'false'}}) }}
                             {% else %}
                                 {{ form_widget(field) }}
                             {% endif %}
@@ -74,6 +69,9 @@
                         </div>
                     {% endif %}
                 {% endfor %}
+                {% if activeTab == 'visual' %}
+                    {% include '@Modules/creditjet/views/templates/admin/visual.html.twig' %}
+                {% endif %}
                 {{ form_end(settingsForm) }}
             {% else %}
                 {% include '@Modules/creditjet/views/templates/admin/filters.html.twig' %}

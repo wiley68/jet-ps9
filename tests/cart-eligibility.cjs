@@ -115,8 +115,10 @@ const context = vm.createContext({
   setTimeout, clearTimeout, URLSearchParams,
   prestashop: { urls: { base_url: "https://example.invalid/" }, on: (name, handler) => native.set(name, handler) },
 });
-for (const file of ["creditjet_basket.js", "creditjet_cart.js"]) {
-  vm.runInContext(readFileSync(path.join(__dirname, "..", "js", file), "utf8"), context);
+const sources = process.argv[2] ? [process.argv[2]] :
+  ["creditjet_basket.js", "creditjet_cart.js"].map((file) => path.join(__dirname, "..", "js", file));
+for (const source of sources) {
+  vm.runInContext(readFileSync(source, "utf8"), context);
 }
 
 fire("click", "#btn_jet");

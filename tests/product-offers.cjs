@@ -54,8 +54,10 @@ const context = vm.createContext({
   prestashop: { urls: { base_url: "https://fixture.invalid/" }, on: (event, listener) => events.set(event, listener) },
   setTimeout() {}, clearTimeout() {}, requestAnimationFrame: (callback) => callback(),
 });
-for (const name of ["creditjet_basket.js", "creditjet_product.js"]) {
-  vm.runInContext(readFileSync(path.join(__dirname, "..", "js", name), "utf8"), context);
+const sources = process.argv[2] ? [process.argv[2]] :
+  ["creditjet_basket.js", "creditjet_product.js"].map((file) => path.join(__dirname, "..", "js", file));
+for (const source of sources) {
+  vm.runInContext(readFileSync(source, "utf8"), context);
 }
 const click = (id) => handlers.get("click#" + id)({});
 const quote = (offer) => ({

@@ -19,6 +19,7 @@ if (!defined('_PS_VERSION_')) {
 use PrestaShop\Module\CreditJet\Model\JetBasketEligibility;
 use PrestaShop\Module\CreditJet\Model\JetApplicationCustomer;
 use PrestaShop\Module\CreditJet\Model\JetAdminShopScope;
+use PrestaShop\Module\CreditJet\Model\JetButtonDesign;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
 use PrestaShop\Module\CreditJet\Model\JetDeliveryBoundary;
@@ -35,6 +36,7 @@ require_once __DIR__ . '/src/Model/JetRequestIntegrity.php';
 require_once __DIR__ . '/src/Model/JetVerifiedOffer.php';
 require_once __DIR__ . '/src/Model/JetApplicationCustomer.php';
 require_once __DIR__ . '/src/Model/JetAdminShopScope.php';
+require_once __DIR__ . '/src/Model/JetButtonDesign.php';
 require_once __DIR__ . '/src/Model/JetOrderState.php';
 require_once __DIR__ . '/src/Model/JetSubmissionFailure.php';
 require_once __DIR__ . '/src/Model/JetSubmissionLog.php';
@@ -303,7 +305,19 @@ class Creditjet extends PaymentModule
             && Configuration::updateValue('JET_CART_SHOW', 1)
             && Configuration::updateValue('JET_CARD_IN', 1)
             && Configuration::updateValue('JET_VNOSKA', 1)
-            && Configuration::updateValue('JET_STATUS_IN', 1);
+            && Configuration::updateValue('JET_STATUS_IN', 1)
+            && $this->installButtonDesign();
+    }
+
+    private function installButtonDesign(): bool
+    {
+        foreach (JetButtonDesign::DEFAULTS as $field => $default) {
+            if (!Configuration::updateValue(strtoupper($field), $default)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function addCheckboxCurrencyRestrictionsForModule(array $shops = []): bool
@@ -367,7 +381,19 @@ class Creditjet extends PaymentModule
             && Configuration::deleteByName('JET_VNOSKA')
             && Configuration::deleteByName('JET_MINPRICE')
             && Configuration::deleteByName('JET_EUR')
+            && $this->uninstallButtonDesign()
             && parent::uninstall();
+    }
+
+    private function uninstallButtonDesign(): bool
+    {
+        foreach (array_keys(JetButtonDesign::DEFAULTS) as $field) {
+            if (!Configuration::deleteByName(strtoupper($field))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function requireSingleShopLifecycle(): void
@@ -446,6 +472,13 @@ class Creditjet extends PaymentModule
         return '';
     }
 
+    private function buttonDesign(): array
+    {
+        $design = JetButtonDesign::read(Configuration::get(...));
+
+        return $design + ['style' => JetButtonDesign::style($design)];
+    }
+
     /**
      * Hook for adding CSS and JS files to frontend pages
      *
@@ -462,6 +495,18 @@ class Creditjet extends PaymentModule
                 'module-creditjet-basket-js',
                 'modules/' . $this->name . '/js/creditjet_basket.js',
                 ['priority' => 199, 'position' => 'bottom']
+            );
+        }
+        if (in_array($this->context->controller->php_self, ['product', 'cart'], true)) {
+            $buttonCss = '/css/creditjet_wide_button.css';
+            $this->context->controller->registerStylesheet(
+                'module-creditjet-wide-button-css',
+                'modules/' . $this->name . $buttonCss,
+                [
+                    'media' => 'all',
+                    'priority' => 201,
+                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . $buttonCss),
+                ]
             );
         }
         if ('product' === $this->context->controller->php_self) {
@@ -607,6 +652,7 @@ class Creditjet extends PaymentModule
             'jet_address_required_message' => JetApplicationCustomer::REQUIRED,
             'jet_address_invalid_message' => JetApplicationCustomer::INVALID_ADDRESS,
             'jet_gap' => $jet_gap,
+            'jet_button_design' => $this->buttonDesign(),
             'jet_card_in' => $jet_card_in,
             'zaiavka1jet_text' => $zaiavka1jet_text,
             'is_vnoska' => $is_vnoska,
@@ -709,6 +755,8 @@ class Creditjet extends PaymentModule
             'jet_address_required_message' => JetApplicationCustomer::REQUIRED,
             'jet_address_invalid_message' => JetApplicationCustomer::INVALID_ADDRESS,
             'jet_card_in' => $jet_card_in,
+            'jet_gap' => (int) Configuration::get('JET_GAP'),
+            'jet_button_design' => $this->buttonDesign(),
             'zaiavka1jet_text' => $zaiavka1jet_text,
             'is_vnoska' => $is_vnoska,
             'jet_sign' => $jet_sign,

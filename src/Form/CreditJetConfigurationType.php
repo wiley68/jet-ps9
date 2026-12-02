@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace PrestaShop\Module\CreditJet\Form;
 
+use PrestaShop\Module\CreditJet\Model\JetButtonDesign;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
@@ -20,7 +21,10 @@ final class CreditJetConfigurationType extends AbstractType
     public const FIELDS = [
         'management' => ['jet_status_in', 'jet_cart_show', 'jet_card_in', 'jet_vnoska'],
         'functional' => ['jet_email', 'jet_id', 'jet_vnoski_default', 'jet_purcent', 'jet_purcent_card', 'jet_minprice'],
-        'visual' => ['jet_gap', 'jet_z1'],
+        'visual' => [
+            'jet_gap', 'jet_z1', 'jet_button_type', 'jet_button_scheme', 'jet_btn_text', 'jet_btn_text_card',
+            'jet_btn_logo', 'jet_btn_max_width', 'jet_btn_round', 'jet_btn_font',
+        ],
     ];
     public const REGULAR_RATES = ['0.00', '0.80', '0.99', '1.00', '1.10', '1.20', '1.40'];
     public const CARD_RATES = ['0.00', '0.80', '0.90', '0.99', '1.00', '1.10', '1.20', '1.40'];
@@ -71,6 +75,26 @@ final class CreditJetConfigurationType extends AbstractType
             'Заглавие на блока',
             'Удебелен текст над бутона. Ако се остави празно, текстът няма да се показва.',
         ],
+        'jet_button_type' => [
+            'Вид на бутона',
+            'От тук можете да си изберете вида на бутоните които ще се показват в продуктовата и в страницата количка.',
+        ],
+        'jet_button_scheme' => ['Цветова схема на бутона', null],
+        'jet_btn_text' => ['Текст на основния бутон', 'Текстът в първия ред на персонализирания бутон.'],
+        'jet_btn_text_card' => ['Текст на картовия бутон', 'Текстът в първия ред на бутона за кредитна карта.'],
+        'jet_btn_logo' => [
+            'Покажи лого в бутона',
+            'Определя дали да се показва логото на ПБ Лични Финанси в персонализирания бутон.',
+        ],
+        'jet_btn_max_width' => [
+            'Максимална ширина на бутона',
+            'Ширина в px. Може да зададете стойност ръчно или с плъзгача (30–1200).',
+        ],
+        'jet_btn_round' => ['Радиус на закръгление', 'Радиус в px. 0 означава бутони без закръгление.'],
+        'jet_btn_font' => [
+            'Размер на шрифт в бутона',
+            'Размер в px за текстовете в персонализирания бутон (6–36).',
+        ],
     ];
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
@@ -82,15 +106,24 @@ final class CreditJetConfigurationType extends AbstractType
             'jet_vnoski_default' => array_combine(array_map(static fn (string $term) => $term . ' месеца', $terms), $terms),
             'jet_purcent' => self::rateChoices(self::REGULAR_RATES),
             'jet_purcent_card' => self::rateChoices(self::CARD_RATES),
+            'jet_button_type' => ['Стандартен бутон' => 'standard', 'Персонализиран дизайн' => 'wide'],
+            'jet_button_scheme' => array_combine(
+                array_column(JetButtonDesign::PALETTES, 'short'),
+                array_map('strval', array_keys(JetButtonDesign::PALETTES))
+            ),
         ];
 
         foreach ($fields as $field) {
             [$label, $help] = self::TEXT[$field];
             $common = ['label' => $label, 'help' => $help, 'invalid_message' => 'Невалидна стойност.'];
-            if ($section === 'management') {
+            if ($section === 'management' || $field === 'jet_btn_logo') {
                 $builder->add($field, HiddenType::class, $common + ['trim' => false]);
             } elseif (isset($choices[$field])) {
-                $builder->add($field, ChoiceType::class, $common + ['choices' => $choices[$field], 'choice_translation_domain' => false]);
+                $builder->add($field, ChoiceType::class, $common + [
+                    'choices' => $choices[$field],
+                    'choice_translation_domain' => false,
+                    'expanded' => $field === 'jet_button_scheme',
+                ]);
             } else {
                 $builder->add($field, TextType::class, $common + ['required' => false, 'trim' => false, 'empty_data' => '']);
             }

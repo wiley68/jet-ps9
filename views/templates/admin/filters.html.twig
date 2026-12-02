@@ -50,19 +50,19 @@
                 <td><span>{{ row.jet_product_price }}</span></td>
                 <td><span>{{ row.jet_product_start }}</span></td>
                 <td><span>{{ row.jet_product_end }}</span></td>
-                <td class="jet_filter_actions">
+                <td><div class="jet_filter_actions">
                     {% if canUpdate %}
-                        <a class="jet_button" href="{{ path('creditjet_admin_edit_schema', {id: row.id}) }}">Редактирай</a>
+                        <a class="btn btn-outline-primary" href="{{ path('creditjet_admin_edit_schema', {id: row.id}) }}">Редактирай</a>
                     {% endif %}
                     {% if canDelete %}
                         <form method="post" action="{{ path('creditjet_admin_delete_schema', {id: row.id}) }}">
                             <input type="hidden" name="_token" value="{{ row.delete_token }}">
-                            <button type="submit" class="jet_button" title="Изтрий филтъра.">
+                            <button type="submit" class="btn btn-danger" title="Изтрий филтъра.">
                                 <i class="material-icons" aria-hidden="true">delete</i> Изтрий
                             </button>
                         </form>
                     {% endif %}
-                </td>
+                </div></td>
             </tr>
         {% endfor %}
         </tbody>

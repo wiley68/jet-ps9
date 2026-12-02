@@ -12,6 +12,7 @@ use PrestaShop\Module\CreditJet\Form\CreditJetConfigurationType;
 use PrestaShop\Module\CreditJet\Form\CreditJetFilterType;
 use PrestaShop\Module\CreditJet\Model\JetAdminFilters;
 use PrestaShop\Module\CreditJet\Model\JetAdminShopScope;
+use PrestaShop\Module\CreditJet\Model\JetButtonDesign;
 use PrestaShop\PrestaShop\Core\Security\Permission;
 use PrestaShopBundle\Controller\Admin\PrestaShopAdminController;
 use PrestaShopBundle\Entity\Employee\Employee;
@@ -65,7 +66,12 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
         }
 
         $canUpdate = $this->hasPermission(Permission::UPDATE);
-        $form = $this->forms->createNamed('creditjet_' . $tab, CreditJetConfigurationType::class, $this->settings->getConfiguration($tab), [
+        $configuration = $this->settings->getConfiguration($tab);
+        if ($tab === 'visual' && $request->isMethod('POST') && $request->request->getString('jet_reset_visual_defaults') === '1') {
+            return $this->resetButtonDesign($request, $configuration['jet_button_type']);
+        }
+
+        $form = $this->forms->createNamed('creditjet_' . $tab, CreditJetConfigurationType::class, $configuration, [
             'section' => $tab,
             'action' => $this->generateUrl(self::PAGE, ['tab' => $tab]),
             'disabled' => !$canUpdate,
@@ -92,11 +98,49 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
             }
         }
 
-        return $this->page($tab, [
+        $data = [
             'settingsForm' => $form->createView(),
             'canUpdate' => $canUpdate,
             'nextReference' => $tab === 'functional' ? $this->settings->nextReference() : null,
-        ], $request->isMethod('POST') ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
+        ];
+        if ($tab === 'visual') {
+            $data += [
+                'design' => $configuration,
+                'designStyle' => JetButtonDesign::style($configuration),
+                'designDefaults' => JetButtonDesign::DEFAULTS,
+                'designLimits' => JetButtonDesign::LIMITS,
+                'buttonCssVersion' => filemtime(_PS_MODULE_DIR_ . 'creditjet/css/creditjet_wide_button.css'),
+                'palettes' => array_map(static fn (array $palette): array => $palette + [
+                    'style' => JetButtonDesign::paletteStyle($palette),
+                ], JetButtonDesign::PALETTES),
+                'cardEnabled' => $this->settings->getConfiguration('management')['jet_card_in'] === '1',
+            ];
+        }
+
+        return $this->page($tab, $data, $request->isMethod('POST') ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
+    }
+
+    private function resetButtonDesign(Request $request, string $savedType): Response
+    {
+        $submitted = $request->request->all('creditjet_visual');
+        $token = $submitted['_token'] ?? null;
+        if (!is_string($token) || !$this->tokens->isTokenValid(new CsrfToken('creditjet-settings-visual', $token))) {
+            throw $this->createAccessDeniedException('Невалиден или липсващ защитен код.');
+        }
+
+        $type = $submitted['jet_button_type'] ?? $savedType;
+        if ($type === 'wide') {
+            try {
+                $this->settings->resetButtonDesign();
+                $this->addFlash('success', 'Визуалните настройки на бутона са върнати по подразбиране.');
+            } catch (Exception) {
+                $this->addFlash('error', 'Настройките не бяха записани.');
+            }
+        } else {
+            $this->addFlash('warning', 'Връщането на визуалните настройки е достъпно само при тип „Персонализиран дизайн“.');
+        }
+
+        return $this->redirectToRoute(self::PAGE, ['tab' => 'visual'], Response::HTTP_SEE_OTHER);
     }
 
     public function edit(int $id): Response

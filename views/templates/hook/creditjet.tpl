@@ -11,44 +11,48 @@
             <tr>
                 <td class="jet_button_table">
                     <div class="jet_button_div_txt">
-                        {$zaiavka1jet_text}
+                        {$zaiavka1jet_text|escape:'html':'UTF-8'}
                     </div>
                 </td>
             </tr>
         </table>
     {/if}
-    <table class="jet_table_img">
-        <tr>
-            <td class="jet_button_table">
-                <img id="btn_jet" class="jet_logo" src="{$modules_dir}creditjet/views/templates/img/jet.png"
-                    alt="Кредитен модул ПБ Лични Финанси" title="Кредитен модул ПБ Лични Финанси" />
-            </td>
-        </tr>
-        {if $is_vnoska == 1}
-            <tr>
-                <td class="jet_button_table">
-                        <p><span id="jet_vnoski_text"></span> x <span id="jet_vnoska"></span> {$jet_sign}</p>
-                </td>
-            </tr>
-        {/if}
-    </table>
-    {if $jet_card_in == 1}
+    {if $jet_button_design.jet_button_type == 'wide'}
+        {include file='module:creditjet/views/templates/hook/wide-buttons.tpl' isCart=false}
+    {else}
         <table class="jet_table_img">
             <tr>
                 <td class="jet_button_table">
-                    <img id="btn_jet_card" class="jet_logo" src="{$modules_dir}creditjet/views/templates/img/jet_card.png"
-                        alt="Специални предложения само за клиенти, които вече имат кредитна карта, издадена от ПБ Лични Финанси."
-                        title="Специални предложения само за клиенти, които вече имат кредитна карта, издадена от ПБ Лични Финанси." />
+                    <img id="btn_jet" class="jet_logo" src="{$modules_dir}creditjet/views/templates/img/jet.png"
+                        alt="Кредитен модул ПБ Лични Финанси" title="Кредитен модул ПБ Лични Финанси" />
                 </td>
             </tr>
             {if $is_vnoska == 1}
                 <tr>
                     <td class="jet_button_table">
-                            <p><span id="jet_vnoski_text_card"></span> x <span id="jet_vnoska_card"></span> {$jet_sign}</p>
+                            <p><span id="jet_vnoski_text"></span> x <span id="jet_vnoska"></span> {$jet_sign}</p>
                     </td>
                 </tr>
             {/if}
         </table>
+        {if $jet_card_in == 1}
+            <table class="jet_table_img">
+                <tr>
+                    <td class="jet_button_table">
+                        <img id="btn_jet_card" class="jet_logo" src="{$modules_dir}creditjet/views/templates/img/jet_card.png"
+                            alt="Специални предложения само за клиенти, които вече имат кредитна карта, издадена от ПБ Лични Финанси."
+                            title="Специални предложения само за клиенти, които вече имат кредитна карта, издадена от ПБ Лични Финанси." />
+                    </td>
+                </tr>
+                {if $is_vnoska == 1}
+                    <tr>
+                        <td class="jet_button_table">
+                                <p><span id="jet_vnoski_text_card"></span> x <span id="jet_vnoska_card"></span> {$jet_sign}</p>
+                        </td>
+                    </tr>
+                {/if}
+            </table>
+        {/if}
     {/if}
 </div>
 

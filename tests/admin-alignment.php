@@ -234,6 +234,14 @@ function assertRedirect(Response $response, string $url): void
     expect($response->getStatusCode() === 303 && $response->headers->get('location') === $url, 'Unexpected save redirect.');
 }
 
+function exportVisualPage(string $name, Response $response): void
+{
+    $directory = getenv('JET_VISUAL_HTML_DIR');
+    if ($directory !== false) {
+        file_put_contents("$directory/$name.html", str_replace('="' . __PS_BASE_URI__ . 'modules/', '="modules/', $response->getContent()));
+    }
+}
+
 $configure = '/creditjet/configure';
 $managementUrl = $configure . '?tab=management';
 $functionalUrl = $configure . '?tab=functional';
@@ -244,16 +252,23 @@ $editUrl = '/creditjet/schema/1/edit';
 $updateUrl = '/creditjet/schema/1/update';
 $deleteUrl = '/creditjet/schema/1/delete';
 $managementOn = ['JET_STATUS_IN' => 1, 'JET_CART_SHOW' => 1, 'JET_CARD_IN' => 1, 'JET_VNOSKA' => 1];
+$visualDefaults = [
+    'jet_button_type' => 'standard', 'jet_button_scheme' => '0',
+    'jet_btn_text' => 'Купи на изплащане с', 'jet_btn_text_card' => 'На вноски с твоята кредитна карта',
+    'jet_btn_logo' => '1', 'jet_btn_max_width' => '570', 'jet_btn_round' => '16', 'jet_btn_font' => '14',
+];
+$expectedInstall = $managementOn + array_change_key_case($visualDefaults, CASE_UPPER);
 [$fresh, $afterUninstall, $reinstalled] = runCurrencyCase(
     'checkout-regular',
     ['default' => 'EUR', 'effective' => 'EUR', 'cart' => 'EUR'],
-    'install-management-defaults'
+    'install-settings-defaults'
 )['rendered'];
-expect($afterUninstall === [], 'Uninstall must remove all four Management keys.');
+expect($afterUninstall === [], 'Uninstall left Management or Visual keys.');
 foreach ([$fresh, $reinstalled] as $installed) {
-    expect(count($installed) === count($managementOn) && array_replace($managementOn, $installed) === $managementOn,
-        'Installation must persist all four Management switches as ON.');
+    expect(count($installed) === count($expectedInstall) && array_replace($expectedInstall, $installed) === $expectedInstall,
+        'Installation must persist all four Management switches as ON and all eight Visual defaults.');
 }
+$installedManagement = array_intersect_key($fresh, $managementOn);
 Configuration::$settings = $fresh + [
     'JET_EMAIL' => 'bank@example.test', 'JET_ID' => 'Fixture', 'JET_VNOSKI_DEFAULT' => '12',
     'JET_PURCENT' => '1.4', 'JET_PURCENT_CARD' => '1', 'JET_COUNT' => '41', 'JET_MINPRICE' => '75',
@@ -271,19 +286,22 @@ foreach ([$managementUrl, $functionalUrl, $visualUrl, $filterUrl] as $i => $url)
     expect(texts($page, '//*[@role="tab"][@aria-selected="true"]') === [$labels[$i]], 'Wrong active tab.');
 }
 [$managementPage, $functionalPage, $visualPage, $filterPage] = $pages;
+exportVisualPage('visual', requestPage($visualUrl));
+exportVisualPage('functional', requestPage($functionalUrl));
 expect(texts(pageDom(requestPage($configure)), '//*[@role="tab"][@aria-selected="true"]') === ['Управление'],
     'Default configure route must open management.');
 expect(fieldNames($managementPage) === ['jet_status_in', 'jet_cart_show', 'jet_card_in', 'jet_vnoska'], 'Management field order changed.');
 expect(fieldNames($functionalPage) === ['jet_email', 'jet_id', 'jet_vnoski_default', 'jet_purcent', 'jet_purcent_card', 'jet_minprice'],
     'Functional field order changed.');
-expect(fieldNames($visualPage) === ['jet_gap', 'jet_z1'], 'Visual field order or ALIGN-07 boundary changed.');
+expect(array_values(array_unique(fieldNames($visualPage))) === ['jet_gap', 'jet_z1', ...array_keys($visualDefaults)],
+    'Visual field order changed.');
 expect(fieldNames($filterPage) === ['jet_product_id', 'jet_product_percent', 'jet_product_meseci', 'jet_product_price', 'jet_product_start', 'jet_product_end'],
     'Filter field order changed.');
 expect(texts($managementPage, '//form//label') === [
     'Включи модула', 'Покажи бутоните в количката', 'Използвайте метод на плащане чрез кредитна карта', 'Покажи вноска',
 ], 'Management copy changed.');
 expect($managementPage->query('//*[@role="switch" and @aria-checked="true"]')->length === 4
-    && array_intersect_key(Configuration::$settings, $managementOn) === $fresh,
+    && array_intersect_key(Configuration::$settings, $managementOn) === $installedManagement,
     'Management did not show all four installed switches as ON.');
 expect($functionalPage->evaluate('string(//*[@id="creditjet-next-reference"]/@value)') === '42'
     && $functionalPage->query('//*[@id="creditjet-next-reference"][@readonly and not(@name)]')->length === 1,
@@ -292,6 +310,9 @@ expect($functionalPage->evaluate('string(//option[@value="0.80"][1])') === '0.80
     'Pinned rate option copy changed.');
 expect($functionalPage->query('//*[@id="creditjet_functional_jet_email_help"]')->length === 1,
     'The bank-recipient warning was not rendered exactly once.');
+expect($functionalPage->query('//*[@id="creditjet_functional_jet_id" and @aria-required="true"]')->length === 1
+    && texts($functionalPage, '//*[@data-jet-merchant-required and not(@hidden)]') === ['*'],
+    'Automatic registration did not visibly require the merchant ID.');
 expect($filterPage->query('//input[@type="date"]')->length === 2 && $filterPage->query('//input[@type="number"]')->length === 1,
     'Filter widgets do not match the reference.');
 expect($filterPage->query('//select/option[@value="0.00"][@selected]')->length === 1, 'Default filter rate is not zero.');
@@ -326,6 +347,10 @@ $manual = array_replace($functional, ['jet_email' => '', 'jet_id' => '']);
 assertRedirect(requestPage($functionalUrl, 'POST', ['creditjet_functional' => $manual]), $functionalUrl);
 expect(Configuration::$settings['JET_EMAIL'] === '' && JetDeliveryBoundary::bankRecipients(Configuration::$settings['JET_EMAIL']) === [],
     'The explicitly saved empty list did not select manual registration.');
+$manualPage = pageDom(requestPage($functionalUrl));
+expect($manualPage->query('//*[@id="creditjet_functional_jet_id" and @aria-required="false"]')->length === 1
+    && $manualPage->query('//*[@data-jet-merchant-required and @hidden]')->length === 1,
+    'Manual registration visibly required a merchant ID.');
 
 $before = Configuration::$settings;
 $cases = [
@@ -335,6 +360,7 @@ $cases = [
     array_replace($functional, ['_token' => 'invalid']),
     array_replace($functional, ['_token' => $management['_token']]),
     array_replace($functional, ['jet_email' => 'a@bad,valid@example.test']),
+    array_replace($functional, ['jet_email' => ['valid@example.test']]),
     array_replace($functional, ['jet_email' => "valid@example.test\r\n"]),
     array_replace($functional, ['jet_id' => '']),
     array_replace($functional, ['jet_id' => "Филиал\nДруг"]),
@@ -354,11 +380,11 @@ foreach (['2', 'true', [], '', '1 '] as $value) {
     $response = requestPage($managementUrl, 'POST', ['creditjet_management' => array_replace($management, ['jet_cart_show' => $value])]);
     expect($response->getStatusCode() === 422 && Configuration::$settings === $before, 'Malformed boolean reached persistence.');
 }
-$visual = ['jet_gap' => '0', 'jet_z1' => 'Кредит "А" & Б', '_token' => formToken($visualPage, 'creditjet_visual')];
+$visual = $visualDefaults + ['jet_gap' => '0', 'jet_z1' => 'Кредит "А" & Б', '_token' => formToken($visualPage, 'creditjet_visual')];
 assertRedirect(requestPage($visualUrl, 'POST', ['creditjet_visual' => $visual]), $visualUrl);
 expect(Configuration::$settings === array_replace($before, ['JET_Z1' => $visual['jet_z1']]), 'Visual save affected unrelated data.');
 expect(pageDom(requestPage($managementUrl))->query('//*[@role="switch" and @aria-checked="false"]')->length === 4
-    && array_intersect_key(Configuration::$settings, $managementOn) === array_replace($fresh, $managementOff),
+    && array_intersect_key(Configuration::$settings, $managementOn) === array_replace($installedManagement, $managementOff),
     'Saved OFF values did not survive the other tab saves and Management readback.');
 $before = Configuration::$settings;
 foreach ([
@@ -373,6 +399,101 @@ Configuration::$settings = $before;
 echo "PASS fresh and clean reinstall Management defaults, ON/OFF readback, scoped tab saves and safe fallback.\n";
 expect(requestPage($visualUrl, 'POST', ['creditjet_visual' => array_replace($visual, ['jet_gap' => '0abc'])])->getStatusCode() === 422
     && Configuration::$settings === $before, 'Malformed spacing was coerced.');
+
+expect($visualPage->query('//img[@data-jet-standard-only and not(@hidden) and @alt="Преглед на вид бутон"]')->length === 1
+    && $visualPage->query('//*[@data-jet-wide-only and not(@hidden)]')->length === 0
+    && $visualPage->query('//*[@data-jet-preview]//button')->length === 2,
+    'Standard preview or Custom visibility does not match the reference.');
+$referenceAdmin = file_get_contents(dirname(__DIR__, 2) . '/jet-woo/includes/jet_import_admin.php');
+$referenceCopy = [
+    ...texts($visualPage, '//select[@id="creditjet_visual_jet_button_type"]/option'),
+    ...texts($visualPage, '//*[@data-jet-visual]//label[@for]|//*[@data-jet-visual]//*[contains(@id, "_help")]'),
+    ...texts($visualPage, '//*[@class="jet_scheme_block_title"]|//*[@name="jet_reset_visual_defaults"]'),
+];
+expect(count($referenceCopy) === 18
+    && !array_filter($referenceCopy, static fn (string $text): bool => $text === '' || !str_contains($referenceAdmin, $text)),
+    'Rendered visual labels or help copy differ from pinned Woo.');
+$wide = array_replace($visual, [
+    'jet_button_type' => 'wide', 'jet_gap' => '12', 'jet_btn_logo' => '0', 'jet_btn_max_width' => '1200',
+    'jet_btn_round' => '0', 'jet_btn_font' => '6', 'jet_btn_text' => 'Редовен "А" & Б', 'jet_btn_text_card' => 'Само с карта',
+]);
+$paletteNames = ['Класик', 'Синьо', 'Тъмно', 'Топло', 'Лилав', 'Роза', 'Сиво'];
+foreach ($paletteNames as $id => $label) {
+    $wide['jet_button_scheme'] = (string) $id;
+    assertRedirect(requestPage($visualUrl, 'POST', ['creditjet_visual' => $wide]), $visualUrl);
+    $readback = pageDom(requestPage($visualUrl));
+    expect($readback->query('//input[@type="radio" and @checked and @value="' . $id . '"]')->length === 1
+        && texts($readback, '//*[@class="jet_scheme_preview_text"]') === $paletteNames
+        && Configuration::$settings['JET_BUTTON_SCHEME'] === (string) $id,
+        "Palette {$label} did not persist.");
+}
+$visualInputs = formValues($readback, '//form');
+foreach (['jet_btn_text', 'jet_btn_text_card', 'jet_btn_logo', 'jet_btn_max_width', 'jet_btn_round', 'jet_btn_font'] as $name) {
+    expect($visualInputs['creditjet_visual[' . $name . ']'] === $wide[$name], "Visual readback changed $name.");
+}
+expect($readback->query('//img[@data-jet-standard-only and @hidden]')->length === 1
+    && $readback->query('//*[@data-jet-wide-only and @hidden]')->length === 0
+    && $readback->query('//*[@data-jet-preview]//button')->length === 1
+    && $readback->query('//*[@data-jet-preview-logo and @hidden]')->length === 1
+    && texts($readback, '//*[@data-jet-preview-label]') === [$wide['jet_btn_text']],
+    'Custom visibility, label or management-gated Card preview is incorrect.');
+foreach (['jet_btn_max_width' => [30, 1200], 'jet_btn_round' => [0, 25], 'jet_btn_font' => [6, 36]] as $field => [$min, $max]) {
+    $condition = ' and @min="' . $min . '" and @max="' . $max . '" and @step="1"]';
+    $id = 'creditjet_visual_' . $field;
+    expect($readback->query('//*[@id="' . $id . '" and @type="number"' . $condition
+        . '/following-sibling::*[1][@id="' . $id . '_range" and @type="range"' . $condition
+        . '/following-sibling::*[1][@id="' . $id . '_help"]')->length === 1,
+        "Numeric input, slider or help order differs from Woo for $field.");
+}
+$visualSaved = Configuration::$settings;
+$visualMarker = 'Кредит <img data-visual-injection src=x onerror=alert(1)>';
+foreach ([
+    ['jet_button_type' => 'custom'], ['jet_button_scheme' => '7'], ['jet_button_scheme' => '00'],
+    ['jet_btn_logo' => 'true'], ['jet_btn_logo' => '1 '], ['jet_btn_round' => '26'], ['jet_btn_round' => '-1'],
+    ['jet_btn_max_width' => '1201'], ['jet_btn_max_width' => '29'], ['jet_btn_max_width' => '30.5'],
+    ['jet_btn_font' => '5'], ['jet_btn_font' => '37'], ['jet_btn_font' => ['14']], ['jet_btn_font' => '14;display:none'],
+    ['jet_btn_text_card' => "Два\nреда"], ['jet_btn_text' => str_repeat('а', 32768)], ['jet_btn_text' => $visualMarker],
+    ['_token' => $management['_token']],
+] as $invalid) {
+    $rejected = requestPage($visualUrl, 'POST', ['creditjet_visual' => array_replace($wide, $invalid)]);
+    expect($rejected->getStatusCode() === 422 && Configuration::$settings === $visualSaved
+        && pageDom($rejected)->query('//*[@data-visual-injection or @onerror]')->length === 0,
+        'An invalid visual value was saved or executable.');
+}
+assertRedirect(requestPage($visualUrl, 'POST', ['creditjet_visual' => array_replace($wide, [
+    'jet_button_type' => 'standard', 'jet_btn_text' => 'Несъхранен текст', 'jet_btn_max_width' => '30',
+])]), $visualUrl);
+expect(Configuration::$settings === array_replace($visualSaved, ['JET_BUTTON_TYPE' => 'standard']),
+    'Switching to Standard overwrote saved Custom settings.');
+$reset = ['creditjet_visual' => $wide, 'jet_reset_visual_defaults' => '1'];
+$visualSaved = Configuration::$settings;
+expect(requestPage($visualUrl . '&jet_reset_visual_defaults=1')->getStatusCode() === 200
+    && requestPage($visualUrl, 'POST', array_replace($reset, ['creditjet_visual' => ['_token' => 'invalid']]))->getStatusCode() === 403
+    && Configuration::$settings === $visualSaved, 'Visual reset accepted GET or invalid CSRF.');
+assertRedirect(requestPage($visualUrl, 'POST', array_replace($reset, ['creditjet_visual' => array_replace($wide, [
+    'jet_button_type' => 'standard',
+])])), $visualUrl);
+expect(Configuration::$settings === $visualSaved
+    && in_array('Връщането на визуалните настройки е достъпно само при тип „Персонализиран дизайн“.', $session->getFlashBag()->get('warning'), true),
+    'Reset in Standard changed settings or omitted the reference warning.');
+Configuration::$failAt = 'JET_BTN_MAX_WIDTH';
+assertRedirect(requestPage($visualUrl, 'POST', $reset), $visualUrl);
+Configuration::$failAt = null;
+expect(Configuration::$settings === $visualSaved && !Db::$locked, 'Reset left a partial write or the write lock held.');
+assertRedirect(requestPage($visualUrl, 'POST', $reset), $visualUrl);
+expect(Configuration::$settings === array_replace($visualSaved, array_change_key_case($visualDefaults, CASE_UPPER))
+    && in_array('Визуалните настройки на бутона са върнати по подразбиране.', $session->getFlashBag()->get('success'), true),
+    'Visual reset changed its scope or the reference notice.');
+assertRedirect(requestPage($visualUrl, 'POST', ['creditjet_visual' => $wide]), $visualUrl);
+$visualSaved = Configuration::$settings;
+assertRedirect(requestPage($visualUrl, 'POST', $reset), $visualUrl);
+expect(Configuration::$settings === array_replace(
+    $visualSaved,
+    array_diff_key(array_change_key_case($visualDefaults, CASE_UPPER), ['JET_BUTTON_TYPE' => true])
+), 'Reset overwrote the saved Custom mode.');
+Configuration::$settings = $before;
+echo "PASS visual mode, seven palettes, rendering, scoped save/reset, rollback, CSRF and invalid input rejection.\n";
+
 Configuration::$failAt = 'JET_ID';
 assertRedirect(requestPage($functionalUrl, 'POST', ['creditjet_functional' => $functional]), $functionalUrl);
 Configuration::$failAt = null;
@@ -418,6 +539,10 @@ expect(requestPage('/creditjet/schema/2/update', 'POST', ['creditjet_filter' => 
     'Update token was accepted for another record.');
 assertRedirect(requestPage($updateUrl, 'POST', ['creditjet_filter' => $wantsEdit]), $filterUrl);
 $listing = pageDom(requestPage($filterUrl));
+exportVisualPage('filters', requestPage($filterUrl));
+expect($listing->query('//tbody/tr[1]//div[@class="jet_filter_actions"]/a[normalize-space(.)="Редактирай"]')->length === 1
+    && $listing->query('//tbody/tr[1]//div[@class="jet_filter_actions"]/form[@method="post"]/button[contains(@class, "btn-danger")]')->length === 1,
+    'Filter actions are not grouped in one column or Delete lacks the danger style.');
 expect(texts($listing, '//tbody/tr[1]/td[position()<7]') === ['201', '0.80', '3_6_12', '100.25', '2026-12-01', '2026-12-31']
     && texts($listing, '//tbody/tr[2]/td[2]') === ['Не показвай бутона'],
     'Filter listing or ID-preserving update changed.');
@@ -437,6 +562,8 @@ $beforeSettings = Configuration::$settings;
 $attempts = [
     ['read', $filterUrl, 'GET', []],
     ['update', $functionalUrl, 'POST', ['creditjet_functional' => $functional]],
+    ['update', $visualUrl, 'POST', ['creditjet_visual' => $visual]],
+    ['update', $visualUrl, 'POST', ['creditjet_visual' => $visual, 'jet_reset_visual_defaults' => '1']],
     ['create', $createUrl, 'POST', ['creditjet_filter' => $filter]],
     ['update', $editUrl, 'GET', []],
     ['update', $updateUrl, 'POST', ['creditjet_filter' => $wantsEdit]],

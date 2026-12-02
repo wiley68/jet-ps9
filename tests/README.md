@@ -215,3 +215,22 @@ php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1 /path/to/extra
 ```
 
 The optional second path runs the Back Office tests from a clean module extraction and loads the package's production Composer autoloader. Run `php -n tests/product-submission-diagnostics.php` for the Product rounding and diagnostic coverage. See [the ALIGN-03 report](PS9-ALIGN-03.md) for the pinned reference mapping and owner acceptance checks.
+
+## PS9-ALIGN-07 Visual Configuration
+
+```sh
+php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1
+php tests/visual-buttons.php /path/to/extracted/prestashop-9.2.1
+php tests/checkout-ccc.php /path/to/extracted/prestashop-9.2.1
+```
+
+The suites check the actual Twig and Smarty output, exact palettes and asset bytes from the pinned reference, defaults and uninstall, permissions and CSRF, save and reset scope, visual validation, Product and Cart markup, and core CCC bundles. The Smarty and Back Office commands accept an extracted `creditjet` directory as an optional second path.
+
+Generate offline Chrome fixtures from the native renderers with the command below. Set `JET_TEST_PHP` to select a CLI. Open `visual.html` at desktop and narrow widths, plus `functional.html`, `filters.html` and the four Product and Cart `-individual.html` and `-ccc.html` pages. Each page sets `data-jet-browser-result="pass"` on the body after the browser tests complete. A failed page has a `data-jet-browser-error` attribute. The storefront browser fixtures intercept AJAX requests locally.
+
+```sh
+browser_fixture_dir=$(mktemp -d)
+bash tests/visual-browser-fixtures.sh /path/to/extracted/prestashop-9.2.1 "$browser_fixture_dir"
+```
+
+[ALIGN-07 implementation and verification report](PS9-ALIGN-07.md)

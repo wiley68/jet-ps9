@@ -1,0 +1,109 @@
+/* Adapted from JET-WOO 2.0.4. See documents/JET-WOO-LICENSE.txt. */
+.jet_wide_button_wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.jet_wide_button_logo[hidden],
+.jet_wide_button_wrap[hidden],
+.jet_wide_button_text:has(.jet_wide_installment_amount:empty) {
+    display: none;
+}
+
+#jet-product-button-container .jet_wide_button_wrap,
+#jet-product-button-container .jet_wide_button_wrap * {
+    font-family: inherit !important;
+    letter-spacing: normal !important;
+    word-spacing: normal;
+}
+
+#jet-product-button-container.creditjet-product-button-scope:has(.jet_wide_button_wrap) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    align-self: stretch;
+}
+
+#jet-product-button-container.jet_product_button_container:has(.jet_wide_button_wrap) {
+    padding-top: var(--jet-wide-cart-gap, 0px) !important;
+}
+
+.jet_wide_button_wrap .jet_wide_button {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--jet-wide-max-width);
+    height: 50px;
+    max-height: 50px;
+    border: 2px solid var(--jet-wide-border);
+    background: var(--jet-wide-bg);
+    border-radius: var(--jet-wide-radius);
+    padding: 6px 12px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.jet_wide_button_wrap .jet_wide_button[hidden] {
+    display: none;
+}
+
+.jet_wide_button_wrap .jet_wide_button:hover {
+    background: var(--jet-wide-hover);
+    border-color: var(--jet-wide-border);
+}
+
+.jet_wide_button:focus-visible {
+    outline: 2px solid var(--jet-wide-color);
+    outline-offset: -4px;
+}
+
+.jet_wide_button_head {
+    font-size: var(--jet-wide-font-size);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-weight: 700;
+    color: var(--jet-wide-color);
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.jet_wide_button_label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.jet_wide_button_logo {
+    height: 16px;
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+.jet_wide_button_text {
+    font-size: var(--jet-wide-font-size);
+    color: var(--jet-wide-color);
+    line-height: 1.2;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.jet_wide_button_text_second {
+    font-size: 75%;
+    font-weight: 400;
+    color: var(--jet-wide-color-second);
+}

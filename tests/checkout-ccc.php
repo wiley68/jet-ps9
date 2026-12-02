@@ -16,13 +16,9 @@ if (!isset($argv[1])) {
 require __DIR__ . '/controller-cases.php';
 
 $release = rtrim($argv[1], '/\\');
-require $release . '/src/Core/ConfigurationInterface.php';
+require $release . '/vendor/autoload.php';
 require $release . '/src/Adapter/Assets/AssetUrlGeneratorTrait.php';
-require $release . '/vendor/symfony/filesystem/Filesystem.php';
-foreach (['Exception', 'Exceptions/BasicException', 'Exceptions/FileImportException', 'Exceptions/IOException', 'Minify', 'JS'] as $file) {
-    require "$release/vendor/matthiasmullie/minify/src/$file.php";
-}
-foreach (['AbstractAssetManager', 'JavascriptManager', 'JsMinifier', 'CccReducer'] as $class) {
+foreach (['AbstractAssetManager', 'JavascriptManager', 'StylesheetManager', 'JsMinifier', 'CssMinifier', 'CccReducer'] as $class) {
     require "$release/classes/assets/$class.php";
     class_alias($class . 'Core', $class);
 }
@@ -31,7 +27,7 @@ class Configuration
 {
     public static function get(string $key): int
     {
-        expect($key === 'PS_CCCJS_VERSION', 'Unexpected CCC configuration key.');
+        expect(in_array($key, ['PS_CCCJS_VERSION', 'PS_CCCCSS_VERSION'], true), 'Unexpected CCC configuration key.');
         return 113;
     }
 }
@@ -40,6 +36,11 @@ class Tools
 {
     public static function uasort(array &$items, callable $compare): void { uasort($items, $compare); }
     public static function hasMediaServer(): bool { return false; }
+}
+
+class Context
+{
+    public static function getContext(): object { return (object) ['language' => (object) ['is_rtl' => false]]; }
 }
 
 class PaymentModule
@@ -58,7 +59,9 @@ try {
     foreach (glob("$moduleRoot/js/*.js") as $file) {
         $filesystem->copy($file, "$modulePath/js/" . basename($file));
     }
-    $filesystem->copy("$moduleRoot/css/creditjet_checkout.css", "$modulePath/css/creditjet_checkout.css");
+    foreach (glob("$moduleRoot/css/*.css") as $file) {
+        $filesystem->copy($file, "$modulePath/css/" . basename($file));
+    }
     define('_PS_MODULE_DIR_', "$root/modules/");
     define('_PS_VERSION_', '9.2.1');
     require "$moduleRoot/creditjet.php";
@@ -75,22 +78,28 @@ try {
         public function set($key, $value) { throw new LogicException('Unexpected CCC configuration write.'); }
     };
 
-    $manager = new JavascriptManager(['/'], $config);
-    $controller = new class ($manager) {
+    $controller = new class {
         public string $php_self = 'order';
-        public function __construct(private JavascriptManagerCore $manager) {}
-        public function registerStylesheet(string $id, string $path, array $params): void {}
+        public JavascriptManagerCore $scripts;
+        public StylesheetManagerCore $styles;
+        public function registerStylesheet(string $id, string $path, array $params): void
+        {
+            $this->styles->register($id, $path, $params['media'], $params['priority'], false, 'local', true,
+                (string) $params['version']);
+        }
         public function registerJavascript(string $id, string $path, array $params): void
         {
-            $this->manager->register($id, $path, $params['position'] ?? 'bottom', $params['priority'],
+            $this->scripts->register($id, $path, $params['position'] ?? 'bottom', $params['priority'],
                 $params['inline'] ?? false, $params['attribute'] ?? null, $params['server'] ?? 'local',
                 isset($params['version']) ? (string) $params['version'] : null);
         }
     };
     $module = (new ReflectionClass(Creditjet::class))->newInstanceWithoutConstructor();
     $module->context = (object) ['controller' => $controller];
+    $controller->scripts = new JavascriptManager(['/'], $config);
+    $controller->styles = new StylesheetManager(['/'], $config);
     $module->hookActionFrontControllerSetMedia([]);
-    $assets = $manager->getList();
+    $assets = $controller->scripts->getList();
     $id = 'module-creditjet-checkout-js';
     $registered = $assets['bottom']['external'];
     expect(array_keys($registered) === ['module-creditjet-basket-js', $id], 'Checkout asset order changed.');
@@ -111,6 +120,37 @@ try {
         'The new bundle must contain F02 continuation.');
 
     echo "PASS native CCC selects the current Checkout bundle at the same cache version.\n";
+
+    foreach (['product' => 'product-offers', 'cart' => 'cart-eligibility'] as $page => $test) {
+        $controller->php_self = $page;
+        $controller->scripts = new JavascriptManager(['/'], $config);
+        $controller->styles = new StylesheetManager(['/'], $config);
+        $module->hookActionFrontControllerSetMedia([]);
+        $scripts = $controller->scripts->getList();
+        $styles = $controller->styles->getList();
+        $wideStyle = 'module-creditjet-wide-button-css';
+        expect(array_keys($scripts['bottom']['external']) === ['module-creditjet-basket-js', "module-creditjet-$page-js"]
+            && array_keys($styles['external']) === ["module-creditjet-$page-css", $wideStyle],
+            "Uncombined $page assets are missing, duplicated or out of order.");
+        $oldStyles = $styles;
+        unset($oldStyles['external'][$wideStyle]);
+        $oldCss = $reducer->reduceCss($oldStyles)['external']['theme-ccc'];
+        $currentCss = $reducer->reduceCss($styles)['external']['theme-ccc'];
+        expect($oldCss['uri'] !== $currentCss['uri']
+            && !str_contains(file_get_contents($oldCss['path']), '.jet_wide_button')
+            && str_contains(file_get_contents($currentCss['path']), '.jet_wide_button'), "Stale $page CCC CSS was reused.");
+        $script = $reducer->reduceJs($scripts)['bottom']['external']['bottom-js-ccc'];
+        $process = proc_open(['node', __DIR__ . "/$test.cjs", $script['path']], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+        expect(is_resource($process), "Could not start the $page combined script test.");
+        fclose($pipes[0]);
+        expect(proc_close($process) === 0, "The combined $page script failed its handler regression.");
+        $directory = getenv('JET_VISUAL_HTML_DIR');
+        if ($directory !== false) {
+            copy($script['path'], "$directory/$page-ccc.js");
+            copy($currentCss['path'], "$directory/$page-ccc.css");
+        }
+    }
+    echo "PASS native Product and Cart CCC, fresh CSS bundle paths, asset order and combined script behavior.\n";
 } finally {
     $filesystem->remove($root);
 }

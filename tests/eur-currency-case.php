@@ -175,8 +175,12 @@ if ($operation === 'install-financial-defaults') {
     return;
 }
 
-if ($operation === 'install-management-defaults') {
-    $keys = array_flip(['JET_STATUS_IN', 'JET_CART_SHOW', 'JET_CARD_IN', 'JET_VNOSKA']);
+if ($operation === 'install-settings-defaults') {
+    $keys = array_flip([
+        'JET_STATUS_IN', 'JET_CART_SHOW', 'JET_CARD_IN', 'JET_VNOSKA',
+        'JET_BUTTON_TYPE', 'JET_BUTTON_SCHEME', 'JET_BTN_TEXT', 'JET_BTN_TEXT_CARD',
+        'JET_BTN_LOGO', 'JET_BTN_MAX_WIDTH', 'JET_BTN_ROUND', 'JET_BTN_FONT',
+    ]);
     Configuration::$settings = array_diff_key(Configuration::$settings, $keys);
     $module->install() || throw new LogicException('Fresh installation failed in the fixture.');
     $fresh = array_intersect_key(Configuration::$settings, $keys);
@@ -209,6 +213,8 @@ if ($operation === 'render') {
     ];
     if ($page === 'checkout' && ($case['checkoutForms'] ?? false)) {
         $rendered['options'] = $result;
+    }
+    if (($case['checkoutForms'] ?? false) || ($case['visualButtons'] ?? false)) {
         $rendered['variables'] = $context->smarty->variables;
     }
     return;

@@ -1,0 +1,16 @@
+{% set on = field.vars.value == '1' %}
+{% set statusSwitch = field.vars.name == 'jet_status_in' %}
+{% set labelOn = statusSwitch ? 'Включен' : 'Да' %}
+{% set labelOff = statusSwitch ? 'Изключен' : 'Не' %}
+{{ form_widget(field) }}
+<button type="button" class="jet_switch{{ on ? ' is-on' }}"
+        id="{{ field.vars.id }}_switch" role="switch"
+        aria-checked="{{ on ? 'true' : 'false' }}" aria-label="{{ field.vars.label }}"
+        aria-describedby="{{ field.vars.id }}_help"
+        data-jet-toggle-for="{{ field.vars.id }}"
+        data-jet-label-on="{{ labelOn }}" data-jet-label-off="{{ labelOff }}"
+        {{ canUpdate ? '' : 'disabled' }}>
+    <span class="jet_switch_track" aria-hidden="true"><span></span></span>
+    <span class="jet_switch_state">{{ on ? labelOn : labelOff }}</span>
+</button>
+{{ form_help(field) }}

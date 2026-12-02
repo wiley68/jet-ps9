@@ -9,6 +9,7 @@ use Db;
 use DomainException;
 use PrestaShop\Module\CreditJet\Model\JetAdminWriteLock;
 use PrestaShop\Module\CreditJet\Model\JetBankMessage;
+use PrestaShop\Module\CreditJet\Model\JetButtonDesign;
 use PrestaShop\Module\CreditJet\Model\JetDeliveryBoundary;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use PrestaShop\PrestaShop\Core\ConfigurationInterface;
@@ -24,8 +25,9 @@ final class CreditJetConfigurationDataConfiguration
     public function getConfiguration(string $section): array
     {
         $values = [];
+        $design = $section === 'visual' ? JetButtonDesign::read($this->configuration->get(...)) : [];
         foreach (CreditJetConfigurationType::FIELDS[$section] as $field) {
-            $value = (string) $this->configuration->get(strtoupper($field));
+            $value = $design[$field] ?? (string) $this->configuration->get(strtoupper($field));
             if ($section === 'management') {
                 $value = (int) $value === 1 ? '1' : '0';
             } elseif (in_array($field, ['jet_purcent', 'jet_purcent_card'], true) && preg_match('/\A[0-9]+(?:\.[0-9]{1,2})?\z/', $value)) {
@@ -58,13 +60,28 @@ final class CreditJetConfigurationDataConfiguration
             return $errors;
         }
 
-        JetAdminWriteLock::run('configuration', function (Db $db) use ($section, $data): void {
+        if ($section === 'visual' && $data['jet_button_type'] === 'standard') {
+            $data = array_intersect_key($data, array_flip(['jet_gap', 'jet_z1', 'jet_button_type']));
+        }
+        $this->writeConfiguration($data);
+
+        return [];
+    }
+
+    public function resetButtonDesign(): void
+    {
+        $this->writeConfiguration(array_diff_key(JetButtonDesign::DEFAULTS, ['jet_button_type' => true]));
+    }
+
+    private function writeConfiguration(array $data): void
+    {
+        JetAdminWriteLock::run('configuration', function (Db $db) use ($data): void {
             if (!$db->execute('START TRANSACTION', false)) {
                 throw new RuntimeException('Could not start the configuration transaction.');
             }
             try {
-                foreach (CreditJetConfigurationType::FIELDS[$section] as $field) {
-                    $this->configuration->set(strtoupper($field), $data[$field]);
+                foreach ($data as $field => $value) {
+                    $this->configuration->set(strtoupper($field), $value);
                 }
                 if (!$db->execute('COMMIT', false)) {
                     throw new RuntimeException('Configuration commit failed.');
@@ -75,8 +92,6 @@ final class CreditJetConfigurationDataConfiguration
                 throw new RuntimeException('Could not write the configuration.', 0, $error);
             }
         });
-
-        return [];
     }
 
     private function errors(string $section, array $data): array
@@ -100,6 +115,15 @@ final class CreditJetConfigurationDataConfiguration
             }
             if (!$this->isPlainText($data['jet_z1'])) {
                 $errors['jet_z1'] = 'Въведете текст на един ред без HTML.';
+            }
+            foreach (array_keys(JetButtonDesign::DEFAULTS) as $field) {
+                if (!JetButtonDesign::isValid($field, $data[$field])) {
+                    $errors[$field] = match ($field) {
+                        'jet_btn_text', 'jet_btn_text_card' => 'Въведете текст на един ред без HTML.',
+                        'jet_btn_logo' => 'Изберете една от двете стойности.',
+                        default => 'Невалидна стойност.',
+                    };
+                }
             }
             return $errors;
         }
