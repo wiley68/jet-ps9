@@ -8,12 +8,12 @@ function node(id = "") {
   return {
     id, value: "", innerText: "", children: [], dataset: {}, style: {}, isConnected: true, visible: true,
     querySelector(selector) { return nodes.get(selector); },
-    addEventListener() {}, setAttribute() {}, focus() {}, close() {},
+    addEventListener() {}, setAttribute() {}, removeAttribute() {}, toggleAttribute() {}, focus() {}, close() {},
     append(...children) { this.children.push(...children); },
     prepend(child) { child.parentNode = this; this.children.unshift(child); },
     showModal() { dialogs.push(this); },
     remove() { dialogs.splice(dialogs.indexOf(this), 1); this.isConnected = false; },
-    classList: { add() {}, toggle() {} },
+    classList: { add() {}, remove() {}, toggle() {} },
   };
 }
 
@@ -116,7 +116,7 @@ const context = vm.createContext({
   prestashop: { urls: { base_url: "https://example.invalid/" }, on: (name, handler) => native.set(name, handler) },
 });
 const sources = process.argv[2] ? [process.argv[2]] :
-  ["creditjet_basket.js", "creditjet_cart.js"].map((file) => path.join(__dirname, "..", "js", file));
+  ["creditjet_front.js", "creditjet_cart.js"].map((file) => path.join(__dirname, "..", "js", file));
 for (const source of sources) {
   vm.runInContext(readFileSync(source, "utf8"), context);
 }
@@ -181,12 +181,12 @@ assert.deepEqual(dialogs[0].children.map(({ textContent }) => textContent), [
   "Ако желаете, можете да закупите на изплащане всеки продукт поотделно.",
   "Добре",
 ]);
-assert.equal(get("#jet_financial_message").innerText, "");
+assert.equal(get("#jet_financial_message").textContent, "");
 
 get("#jet_vnoski").value = "3";
 fire("change", "#jet_vnoski");
 const beforeCurrency = pending.shift();
-assert.equal(get("#jet_financial_message").innerText, "Преизчисляване…");
+assert.equal(get("#jet_financial_message").textContent, "Преизчисляване…");
 native.get("updateCart")();
 native.get("updatedCart")();
 pending.shift().success({ success: "unsuccess", code: "non_eur_currency" });

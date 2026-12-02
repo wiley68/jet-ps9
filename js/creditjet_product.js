@@ -46,11 +46,13 @@ jQuery(document).ready(function ($) {
     return $popup.length ? $popup : $();
   };
 
-  const jetShowActivePopup = () => {
+  const jetShowActivePopup = (trigger) => {
     $(JET_POPUP_SELECTOR).hide();
     const $activePopup = jetGetActivePopup();
     if ($activePopup.length) {
+      calculatorTrigger = trigger;
       $activePopup.show();
+      document.getElementById("jet_parva").focus();
     }
   };
 
@@ -75,6 +77,10 @@ jQuery(document).ready(function ($) {
     if ($buttons && $buttons.length) {
       $buttons.addClass("creditjet-product-button-scope");
       $buttons.attr("id", "jet-product-button-container");
+      const overlays = [...document.querySelectorAll("#jet_alert_overlay")];
+      const overlay = overlays.find((node) => node.parentNode === document.body) || overlays[0];
+      for (const duplicate of overlays) if (duplicate !== overlay) duplicate.remove();
+      if (overlay && overlay.parentNode !== document.body) document.body.prepend(overlay);
     }
   };
 
@@ -127,7 +133,6 @@ jQuery(document).ready(function ($) {
   };
 
   const jetLoad = () => {
-    console.log("jetLoad");
     jetRelinkProductDom();
     if ($("#btn_jet").length) {
       if (!jetBindingsInitialized) {
@@ -140,7 +145,7 @@ jQuery(document).ready(function ($) {
             card = 0;
             jetCalculate();
             jetResetPopupSteps();
-            jetShowActivePopup();
+            jetShowActivePopup(event.currentTarget);
           });
 
         $(document)
@@ -150,7 +155,7 @@ jQuery(document).ready(function ($) {
             card = 1;
             jetCalculate();
             jetResetPopupSteps();
-            jetShowActivePopup();
+            jetShowActivePopup(event.currentTarget);
           });
 
         $(document)
@@ -160,14 +165,10 @@ jQuery(document).ready(function ($) {
           });
 
         $(document)
-          .off("change", "#jet_vnoski, #jet_parva")
-          .on("change", "#jet_vnoski, #jet_parva", () => {
+          .off("change", "#jet_vnoski")
+          .on("change", "#jet_vnoski", () => {
             jetCalculate();
           });
-
-        $(document)
-          .off("input", "#jet_parva")
-          .on("input", "#jet_parva", invalidateQuote);
 
         $(document)
           .off("click", "#back_jetcredit")
@@ -185,8 +186,9 @@ jQuery(document).ready(function ($) {
           .off("click", "#buy_jetcredit")
           .on("click", "#buy_jetcredit", (event) => {
             if (isQuoteCurrent()) {
-              $("#jet_step_1").hide("slow");
-              $("#jet_step_2").show("slow");
+              $("#jet_step_1").hide();
+              $("#jet_step_2").show();
+              document.getElementById("jet_name").focus();
             }
           });
 
@@ -205,8 +207,9 @@ jQuery(document).ready(function ($) {
         $(document)
           .off("click", "#back2_jetcredit")
           .on("click", "#back2_jetcredit", (event) => {
-            $("#jet_step_2").hide("slow");
-            $("#jet_step_1").show("slow");
+            $("#jet_step_2").hide();
+            $("#jet_step_1").show();
+            document.getElementById("jet_parva").focus();
           });
 
         $(document)
@@ -241,14 +244,6 @@ jQuery(document).ready(function ($) {
           });
 
         $(document)
-          .off("click", ".jet_input_text_active")
-          .on("click", ".jet_input_text_active", (event) => {
-            if (event.target.classList.contains("error")) {
-              event.target.classList.remove("error");
-            }
-          });
-
-        $(document)
           .off("click", "#uslovia")
           .on("click", "#uslovia", () => {
             changeBtnJetcredit();
@@ -280,6 +275,7 @@ jQuery(document).ready(function ($) {
   let verifiedQuote = null;
   let submissionId = null;
   let sending = false;
+  let calculatorTrigger = null;
   const currentSelection = () => [
     String($("#jet_product_id").val()), String(jetGetSelectedProductAttributeId()),
     String(productQuantity()), card,
@@ -289,9 +285,12 @@ jQuery(document).ready(function ($) {
     && verifiedQuote.selection === currentSelection() && verifiedQuote.downPayment === downPayment()
     && verifiedQuote.jet_vnoski === $("#jet_vnoski").val();
 
+  const status = (message) => offerUi.setStatus("jet_financial_message", message);
   const invalidateQuote = () => {
     ++quoteRevision;
+    cancelDownPayment();
     verifiedQuote = null;
+    status("");
     changeBtnJetcredit();
     changeBtnJetcreditBuy();
   };
@@ -307,6 +306,8 @@ jQuery(document).ready(function ($) {
     const revision = quoteRevision;
     const selection = currentSelection();
     const initial = downPayment();
+    $("#jet_vnoska, #jet_vnoska_card").text("");
+    status(offerUi.pending);
     $.ajax({
       url:
         prestashop.urls.base_url +
@@ -333,7 +334,7 @@ jQuery(document).ready(function ($) {
             this.disabled = !json.jet_allowed_terms.includes(Number(this.value));
           });
         }
-        $("#jet_financial_message").text(json.message || "").prop("hidden", !json.message);
+        status(json.message || "");
         if (json.success !== "success") {
           $("#jet_priceall, #jet_vnoska_popup, #jet_total_credit_price, #jet_gpr, #jet_glp, #jet_obshto").text("");
           if (json.code === "non_eur_currency") {
@@ -361,17 +362,20 @@ jQuery(document).ready(function ($) {
         changeBtnJetcreditBuy();
       },
       error: function () {
-        if (revision === quoteRevision) $("#jet_financial_message").text(offerUi.missingOffer).prop("hidden", false);
+        if (revision === quoteRevision) status(offerUi.missingOffer);
       },
     });
   };
 
   const jetClose = () => {
+    if (sending) return;
     submissionId = null;
-    $("#jet_egn, #jet_address").val("");
-    $("#jet_address_error").text("");
+    $("#jet_egn").val("");
+    offerUi.resetAddress();
     invalidateQuote();
     jetGetActivePopup().hide();
+    if (calculatorTrigger?.isConnected) calculatorTrigger.focus();
+    calculatorTrigger = null;
     $("#jet_step_1").show();
     $("#jet_step_2").hide();
     $("#uslovia").prop("checked", false);
@@ -396,55 +400,7 @@ jQuery(document).ready(function ($) {
     $("#buy2_jetcredit").prop("disabled", !canSend).css("opacity", canSend ? 1 : 0.5);
   };
 
-  const jetShowCustomAlert = (message, exit) => {
-    const jetAlertBox = $("<div></div>", {
-      id: "jet_alert_box",
-      css: {
-        position: "fixed",
-        top: "50%",
-        left: "50%",
-        transform: "translate(-50%, -50%)",
-        backgroundColor: "#fff",
-        padding: "20px",
-        borderRadius: "5px",
-        boxShadow: "0 0 10px rgba(0, 0, 0, 0.1)",
-        zIndex: "5000001",
-        width: "300px",
-        textAlign: "center",
-      },
-    });
-    const jetMessageText = $("<p></p>", {
-      text: message,
-      css: {
-        fontFamily: '"Roboto Condensed", sans-serif',
-        color: "#14532d",
-      },
-    });
-    jetAlertBox.append(jetMessageText);
-    const jetCloseButton = $("<button></button>", {
-      text: "Добре",
-      css: {
-        fontFamily: '"Roboto Condensed", sans-serif',
-        fontWeight: "500",
-        marginTop: "20px",
-        padding: "10px 20px",
-        border: "none",
-        backgroundColor: "#166534",
-        color: "#fff",
-        borderRadius: "3px",
-        cursor: "pointer",
-      },
-    });
-    jetCloseButton.on("click", function () {
-      jetAlertBox.remove();
-      if (exit) {
-        jetClose();
-      }
-      $("#jet_alert_overlay").removeClass("show");
-    });
-    jetAlertBox.append(jetCloseButton);
-    $("body").append(jetAlertBox);
-  };
+  const jetShowCustomAlert = (message, exit) => offerUi.showNotice($, message, exit ? jetClose : null);
 
   const productForm = () => document.getElementById("add-to-cart-or-refresh");
   const productQuantity = () => productForm()?.querySelector('#quantity_wanted, input[name="qty"], input[name="quantity"]')?.value
@@ -515,7 +471,9 @@ jQuery(document).ready(function ($) {
       document.getElementById("jet_email").classList.add("error");
       check = false;
     }
-    return window.CreditjetBasket.checkAddress() && check;
+    const valid = window.CreditjetBasket.checkAddress() && check;
+    if (!valid) document.querySelector("#jet_step_2 input.error")?.focus();
+    return valid;
   };
 
   const jetSend = () => {
@@ -523,7 +481,7 @@ jQuery(document).ready(function ($) {
     const offer = verifiedQuote;
     sending = true;
     changeBtnJetcreditBuy();
-    $("#jet_alert_overlay").addClass("show");
+    $("#jet_alert_overlay").text(offerUi.sending).addClass("show");
     const interrupted = () => {
       sending = false;
       changeBtnJetcreditBuy();
@@ -687,6 +645,11 @@ jQuery(document).ready(function ($) {
     scheduleJetProductRefreshBurst();
   });
 
+  const cancelDownPayment = offerUi.bindDownPayment($, () => {
+    invalidateQuote();
+    status(offerUi.pending);
+  }, jetCalculate);
+  offerUi.bindCalculatorControls($, jetClose, () => sending);
   jetLoad();
   window.addEventListener("pagehide", () => {
     $("#jet_egn").val("");

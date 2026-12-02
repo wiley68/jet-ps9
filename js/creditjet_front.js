@@ -12,10 +12,33 @@ window.CreditjetBasket = (() => {
     if (!field) return true;
     const value = field.value.trim();
     const valid = value && Array.from(value).length <= 128 && !/[!<>?=+@{}_$%\x00-\x1f\x7f]/u.test(value);
-    document.getElementById("jet_address_error").textContent = valid ? ""
-      : field.dataset[value ? "invalidMessage" : "requiredMessage"];
+    document.getElementById("jet_address_error").textContent = !value || valid ? "" : field.dataset.invalidMessage;
     field.classList.toggle("error", !valid);
+    field.setAttribute("aria-invalid", String(!valid));
     return !!valid;
+  };
+
+  const resetAddress = () => {
+    const field = document.getElementById("jet_address");
+    if (!field) return;
+    field.value = "";
+    field.classList.remove("error");
+    field.removeAttribute("aria-invalid");
+    document.getElementById("jet_address_error").textContent = "";
+  };
+
+  const bindDownPayment = ($, onEdit, calculate) => {
+    let timer;
+    let value;
+    $(document).on("input change", "#jet_parva", function () {
+      if (this.value === value) return;
+      onEdit();
+      timer = setTimeout(calculate, 250);
+    });
+    return () => {
+      clearTimeout(timer);
+      value = $("#jet_parva").val();
+    };
   };
 
   const closeInformation = (restoreFocus = false) => {
@@ -34,11 +57,6 @@ window.CreditjetBasket = (() => {
     dialog.setAttribute("role", "alertdialog");
     dialog.setAttribute("aria-labelledby", "jet_basket_scheme_title");
     dialog.setAttribute("aria-describedby", "jet_basket_scheme_text jet_basket_scheme_hint");
-    Object.assign(dialog.style, {
-      width: "420px", maxWidth: "calc(100vw - 32px)", padding: "20px",
-      border: "0", borderRadius: "5px", textAlign: "center",
-      color: "#14532d", fontFamily: '"Roboto Condensed", sans-serif',
-    });
     const heading = document.createElement("h3");
     heading.id = "jet_basket_scheme_title";
     heading.textContent = "Информация";
@@ -50,7 +68,6 @@ window.CreditjetBasket = (() => {
     hint.textContent = "Ако желаете, можете да закупите на изплащане всеки продукт поотделно.";
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "btn btn-primary";
     button.textContent = "Добре";
     button.addEventListener("click", () => closeInformation(true));
     dialog.addEventListener("cancel", (event) => {
@@ -62,6 +79,57 @@ window.CreditjetBasket = (() => {
     activeDialog = { dialog, focus };
     dialog.showModal();
     button.focus();
+  };
+
+  const setStatus = (id, message) => {
+    const node = document.getElementById(id);
+    if (!node) return;
+    node.textContent = message;
+    node.hidden = !message;
+    node.toggleAttribute("data-jet-pending", message === pending || message === sending);
+  };
+
+  const showNotice = ($, message, close) => {
+    const previousFocus = document.activeElement;
+    const notice = $("<div></div>", {
+      id: "jet_alert_box", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "jet_alert_message",
+    });
+    const button = $("<button></button>", { type: "button", text: "Добре" });
+    const dismiss = () => {
+      notice.remove();
+      $("#jet_alert_overlay").removeClass("show").text("");
+      if (close) close();
+      else if (previousFocus?.isConnected) previousFocus.focus();
+    };
+    notice.append($("<p></p>", { id: "jet_alert_message", text: message }), button);
+    button.on("click", dismiss);
+    notice.on("keydown", (event) => {
+      if (event.key === "Escape" || event.key === "Tab") event.preventDefault();
+      if (event.key === "Escape") dismiss();
+    });
+    $("#jet_alert_overlay").text("").addClass("show");
+    $("body").append(notice);
+    button[0]?.focus();
+  };
+
+  const bindCalculatorControls = ($, close, isSending) => {
+    $(document).on("input", "#jet_address.error", checkAddress);
+    $(document).on("input", "#jet_step_2 .jet_input_text_active.error:not(#jet_address)", function () {
+      this.classList.remove("error");
+    });
+    $(document).on("keydown", "#jet-product-popup-container", function (event) {
+      if (event.key === "Escape" && !isSending() && !document.getElementById("jet_alert_box")) {
+        event.preventDefault();
+        close();
+      }
+      if (event.key !== "Tab") return;
+      const controls = [...this.querySelectorAll("button, input, select, a[href]")]
+        .filter((node) => !node.disabled && node.getClientRects().length);
+      const edge = event.shiftKey ? controls[0] : controls.at(-1);
+      if (event.target !== edge) return;
+      event.preventDefault();
+      (event.shiftKey ? controls.at(-1) : controls[0]).focus();
+    });
   };
 
   const watchRejectedVoucher = ($, onRejected) => {
@@ -82,6 +150,11 @@ window.CreditjetBasket = (() => {
     interruptedSubmission,
     eurOnly,
     checkAddress,
+    resetAddress,
+    bindDownPayment,
+    setStatus,
+    showNotice,
+    bindCalculatorControls,
     hasOffer: (quote) => !!(quote?.jet_eligible && quote.jet_offer && quote.jet_submission_id && Number(quote.jet_expires) * 1000 > Date.now()),
     closeInformation,
     showInformation,

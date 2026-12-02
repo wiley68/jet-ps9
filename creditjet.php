@@ -490,84 +490,30 @@ class Creditjet extends PaymentModule
      */
     public function hookActionFrontControllerSetMedia($params)
     {
-        if (in_array($this->context->controller->php_self, ['product', 'cart', 'order'], true)) {
-            $this->context->controller->registerJavascript(
-                'module-creditjet-basket-js',
-                'modules/' . $this->name . '/js/creditjet_basket.js',
-                ['priority' => 199, 'position' => 'bottom']
-            );
+        $page = $this->context->controller->php_self;
+        if (!in_array($page, ['product', 'cart', 'order'], true)) {
+            return;
         }
-        if (in_array($this->context->controller->php_self, ['product', 'cart'], true)) {
-            $buttonCss = '/css/creditjet_wide_button.css';
-            $this->context->controller->registerStylesheet(
-                'module-creditjet-wide-button-css',
-                'modules/' . $this->name . $buttonCss,
-                [
-                    'media' => 'all',
-                    'priority' => 201,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . $buttonCss),
-                ]
-            );
-        }
-        if ('product' === $this->context->controller->php_self) {
-            $this->context->controller->registerJavascript(
-                'module-creditjet-product-js',
-                'modules/' . $this->name . '/js/creditjet_product.js',
-                [
-                    'priority' => 200,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/js/creditjet_product.js')
-                ]
-            );
-            $this->context->controller->registerStylesheet(
-                'module-creditjet-product-css',
-                'modules/' . $this->name . '/css/creditjet_product.css',
-                [
-                    'media' => 'all',
-                    'priority' => 200,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/css/creditjet_product.css')
-                ]
-            );
-        }
-        if ('cart' === $this->context->controller->php_self) {
-            $this->context->controller->registerStylesheet(
-                'module-creditjet-cart-css',
-                'modules/' . $this->name . '/css/creditjet_cart.css',
-                [
-                    'media' => 'all',
-                    'priority' => 200,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/css/creditjet_cart.css')
-                ]
-            );
-            $this->context->controller->registerJavascript(
-                'module-creditjet-cart-js',
-                'modules/' . $this->name . '/js/creditjet_cart.js',
-                [
-                    'priority' => 200,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/js/creditjet_cart.js')
-                ]
-            );
-        }
-        if ('order' === $this->context->controller->php_self) {
-            // PrestaShop CCC keys on asset paths, independently of per-file versions.
-            $checkoutScript = '/js/creditjet_checkout_payment.js';
-            $this->context->controller->registerStylesheet(
-                'module-creditjet-checkout-css',
-                'modules/' . $this->name . '/css/creditjet_checkout.css',
-                [
-                    'media' => 'all',
-                    'priority' => 200,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/css/creditjet_checkout.css')
-                ]
-            );
-            $this->context->controller->registerJavascript(
-                'module-creditjet-checkout-js',
-                'modules/' . $this->name . $checkoutScript,
-                [
-                    'priority' => 200,
-                    'version' => filemtime(_PS_MODULE_DIR_ . $this->name . $checkoutScript)
-                ]
-            );
-        }
+
+        $controller = $this->context->controller;
+        $modulePath = 'modules/' . $this->name;
+        // PrestaShop CCC keys on asset paths, independently of per-file versions.
+        $frontScript = '/js/creditjet_front.js';
+        $controller->registerJavascript('module-creditjet-basket-js', $modulePath . $frontScript,
+            ['priority' => 199, 'position' => 'bottom', 'version' => filemtime(_PS_MODULE_DIR_ . $this->name . $frontScript)]);
+        $controller->registerStylesheet('module-creditjet-financing-css', $modulePath . '/css/creditjet_financing.css',
+            ['media' => 'all', 'priority' => 199, 'version' => filemtime(_PS_MODULE_DIR_ . $this->name . '/css/creditjet_financing.css')]);
+
+        $asset = $page === 'order' ? 'checkout' : $page;
+        $script = '/js/creditjet_' . ($page === 'order' ? 'checkout_payment' : $page) . '.js';
+        $controller->registerJavascript('module-creditjet-' . $asset . '-js', $modulePath . $script,
+            ['priority' => 200, 'version' => filemtime(_PS_MODULE_DIR_ . $this->name . $script)]);
+
+        $style = $page === 'order' ? 'checkout' : 'wide_button';
+        $css = '/css/creditjet_' . $style . '.css';
+        $styleId = $page === 'order' ? 'checkout' : 'wide-button';
+        $controller->registerStylesheet('module-creditjet-' . $styleId . '-css', $modulePath . $css,
+            ['media' => 'all', 'priority' => 200, 'version' => filemtime(_PS_MODULE_DIR_ . $this->name . $css)]);
     }
 
     /**
@@ -626,30 +572,11 @@ class Creditjet extends PaymentModule
             $jet_phone = $jetCustomer->getAddresses($this->context->language->id)[0]['phone'] ?? '';
         }
 
-        if (self::isMobileDevice()) {
-            $jet_PopUp_Detailed_v1 = "jetm_PopUp_Detailed_v1";
-            $jet_Mask = "jetm_Mask";
-            $jet_column_left = "jetm_column_left";
-            $jet_column_right = "jetm_column_right";
-            $obshto_credit_text = 'Общо кредит';
-            $obshto_plashtania = 'Общо плащания';
-            $modalpayment_jet = 'modalpayment_jetm';
-        } else {
-            $jet_PopUp_Detailed_v1 = "jet_PopUp_Detailed_v1";
-            $jet_Mask = "jet_Mask";
-            $jet_column_left = "jet_column_left";
-            $jet_column_right = "jet_column_right";
-            $obshto_credit_text = 'Общ размер на кредита';
-            $obshto_plashtania = 'Обща стойност на плащанията';
-            $modalpayment_jet = 'modalpayment_jet';
-        }
-
         $this->context->smarty->assign([
             'modules_dir' => $this->context->link->getBaseLink() . 'modules/',
             'static_token' => JetRequestIntegrity::issue($this->context, 'calculate.product'),
             'jet_submit_token' => JetRequestIntegrity::issue($this->context, 'submit.product'),
             'jet_owned_address' => JetApplicationCustomer::ownedAddress($this->context) !== null,
-            'jet_address_required_message' => JetApplicationCustomer::REQUIRED,
             'jet_address_invalid_message' => JetApplicationCustomer::INVALID_ADDRESS,
             'jet_gap' => $jet_gap,
             'jet_button_design' => $this->buttonDesign(),
@@ -658,13 +585,6 @@ class Creditjet extends PaymentModule
             'is_vnoska' => $is_vnoska,
             'jet_sign' => $jet_sign,
             'jet_id_product' => $jet_id_product,
-            'modalpayment_jet' => $modalpayment_jet,
-            'jet_PopUp_Detailed_v1' => $jet_PopUp_Detailed_v1,
-            'jet_Mask' => $jet_Mask,
-            'jet_column_left' => $jet_column_left,
-            'jet_column_right' => $jet_column_right,
-            'obshto_credit_text' => $obshto_credit_text,
-            'obshto_plashtania' => $obshto_plashtania,
             'jet_vnoski' => $jet_vnoski,
             'jet_name' => $jet_name,
             'jet_lastname' => $jet_lastname,
@@ -729,30 +649,11 @@ class Creditjet extends PaymentModule
             $jet_phone = $jetCustomer->getAddresses($this->context->language->id)[0]['phone'] ?? '';
         }
 
-        if (self::isMobileDevice()) {
-            $jet_PopUp_Detailed_v1 = "jetm_PopUp_Detailed_v1";
-            $jet_Mask = "jetm_Mask";
-            $jet_column_left = "jetm_column_left";
-            $jet_column_right = "jetm_column_right";
-            $obshto_credit_text = 'Общо кредит';
-            $obshto_plashtania = 'Общо плащания';
-            $modalpayment_jet = 'modalpayment_jetm';
-        } else {
-            $jet_PopUp_Detailed_v1 = "jet_PopUp_Detailed_v1";
-            $jet_Mask = "jet_Mask";
-            $jet_column_left = "jet_column_left";
-            $jet_column_right = "jet_column_right";
-            $obshto_credit_text = 'Общ размер на кредита';
-            $obshto_plashtania = 'Обща стойност на плащанията';
-            $modalpayment_jet = 'modalpayment_jet';
-        }
-
         $this->context->smarty->assign([
             'modules_dir' => $this->context->link->getBaseLink() . 'modules/',
             'static_token' => JetRequestIntegrity::issue($this->context, 'calculate.cart'),
             'jet_submit_token' => JetRequestIntegrity::issue($this->context, 'submit.cart'),
             'jet_owned_address' => JetApplicationCustomer::ownedAddress($this->context) !== null,
-            'jet_address_required_message' => JetApplicationCustomer::REQUIRED,
             'jet_address_invalid_message' => JetApplicationCustomer::INVALID_ADDRESS,
             'jet_card_in' => $jet_card_in,
             'jet_gap' => (int) Configuration::get('JET_GAP'),
@@ -760,17 +661,10 @@ class Creditjet extends PaymentModule
             'zaiavka1jet_text' => $zaiavka1jet_text,
             'is_vnoska' => $is_vnoska,
             'jet_sign' => $jet_sign,
-            'modalpayment_jet' => $modalpayment_jet,
-            'jet_PopUp_Detailed_v1' => $jet_PopUp_Detailed_v1,
-            'jet_Mask' => $jet_Mask,
-            'jet_column_left' => $jet_column_left,
-            'jet_column_right' => $jet_column_right,
             'jet_cart_source' => isset($basket) ? $basket->fingerprint() : '',
             'jet_regular' => $regular ? JetBasketEligibility::formatCalculation($regular) : null,
             'jet_card' => $card ? JetBasketEligibility::formatCalculation($card) : null,
             'jet_vnoski' => $regular['jet_vnoski'] ?? $card['jet_vnoski'] ?? '',
-            'obshto_credit_text' => $obshto_credit_text,
-            'obshto_plashtania' => $obshto_plashtania,
             'jet_name' => $jet_name,
             'jet_lastname' => $jet_lastname,
             'jet_phone' => $jet_phone,
@@ -810,22 +704,12 @@ class Creditjet extends PaymentModule
             return [];
         }
 
-        if (self::isMobileDevice()) {
-            $jet_column_left = "jetm_column_left";
-            $jet_column_right = "jetm_column_right";
-        } else {
-            $jet_column_left = "jet_column_left";
-            $jet_column_right = "jet_column_right";
-        }
-
         $action = $this->context->link->getModuleLink($this->name, 'validation', [], true);
         $this->context->smarty->assign([
             'static_token' => JetRequestIntegrity::issue($this->context, 'calculate.checkout'),
             'jet_checkout_submit_token' => JetRequestIntegrity::issue($this->context, 'submit.checkout'),
             'jet_checkout_cart_id' => (int) $cart->id,
-            'jet_column_left' => $jet_column_left,
             'jet_sign' => $jet_sign,
-            'jet_column_right' => $jet_column_right,
             'jet_action' => $action,
         ]);
 

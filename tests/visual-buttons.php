@@ -62,11 +62,11 @@ $smarty->registerResource('module', new SmartyResourceModuleCore([$moduleParent 
 // PrestaShop's Smarty modifier passes HTML escaping through to Smarty's auto-escape.
 $smarty->registerPlugin('modifier', 'escape', static fn ($value) => $value);
 
-function renderButtons(string $page, array $settings = [], array $financial = []): DOMXPath
+function renderButtons(string $page, array $settings = [], array $financial = [], bool $logged = true): DOMXPath
 {
     global $smarty;
     $result = runCurrencyCase("$page-card", ['default' => 'EUR', 'effective' => 'EUR', 'cart' => 'EUR'], 'render', [
-        'financial' => ['settings' => $settings] + $financial, 'visualButtons' => true,
+        'financial' => ['settings' => $settings] + $financial, 'visualButtons' => true, 'logged' => $logged,
     ]);
     expectNoEffects($result, "$page hook");
     $smarty->clearAllAssign();
@@ -85,9 +85,9 @@ $wide = [
 ];
 foreach (['product', 'cart'] as $page) {
     $standard = renderButtons($page);
-    expect($standard->query('//img[@id="btn_jet" and contains(@src, "/jet.png")]')->length === 1
-        && $standard->query('//img[@id="btn_jet_card" and contains(@src, "/jet_card.png")]')->length === 1
-        && $standard->query('//button[@id="btn_jet"]')->length === 0, "Default Standard changed on $page.");
+    expect($standard->query('//button[@id="btn_jet" and @type="button"]/img[contains(@src, "/jet.png")]')->length === 1
+        && $standard->query('//button[@id="btn_jet_card" and @type="button"]/img[contains(@src, "/jet_card.png")]')->length === 1
+        && $standard->query('//button[@id="btn_jet" and contains(@class, "jet_wide_button")]')->length === 0, "Default Standard changed on $page.");
 
     foreach (Jet_Button_Schemes::get_schemes() as $id => $palette) {
         $buttons = renderButtons($page, $wide + ['JET_BUTTON_SCHEME' => (string) $id]);
@@ -109,7 +109,7 @@ foreach (['product', 'cart'] as $page) {
                 && $buttons->query('//button[@data-jet-cart-channel="jet_card" and @data-jet-term and not(@hidden)]')->length === 1
                 && $buttons->evaluate('string(//*[@id="jet-product-button-container"]/@data-jet-source)') !== ''
                 && $buttons->evaluate('string(//*[@id="jet_vnoska_card"])') !== ''
-                && str_contains($buttons->evaluate('string(//*[@id="jet-product-button-container"]/@style)'), '--jet-wide-cart-gap:14px;'),
+                && str_contains($buttons->evaluate('string(//*[@id="jet-product-button-container"]/@style)'), 'padding-top:14px;'),
                 'Cart Custom channel availability, installment, spacing or source changed.');
         } else {
             expect($buttons->evaluate('string(//*[@id="jet-product-button-container"]/@style)') === 'padding-top:14px;'

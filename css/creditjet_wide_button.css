@@ -23,17 +23,6 @@
     word-spacing: normal;
 }
 
-#jet-product-button-container.creditjet-product-button-scope:has(.jet_wide_button_wrap) {
-    width: 100%;
-    min-width: 0;
-    max-width: 100%;
-    box-sizing: border-box;
-    align-self: stretch;
-}
-
-#jet-product-button-container.jet_product_button_container:has(.jet_wide_button_wrap) {
-    padding-top: var(--jet-wide-cart-gap, 0px) !important;
-}
 
 .jet_wide_button_wrap .jet_wide_button {
     box-sizing: border-box;

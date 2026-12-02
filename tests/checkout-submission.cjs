@@ -5,8 +5,9 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
-const scripts = ["creditjet_basket.js", "creditjet_checkout_payment.js"].map((name) =>
-  new vm.Script(readFileSync(path.join(root, "js", name), "utf8"), { filename: name }));
+const scriptPaths = process.argv[2] ? [process.argv[2]]
+  : ["creditjet_front.js", "creditjet_checkout_payment.js"].map((name) => path.join(root, "js", name));
+const scripts = scriptPaths.map((file) => new vm.Script(readFileSync(file, "utf8"), { filename: file }));
 const termsName = "conditions_to_approve[terms-and-conditions]";
 const route = "https://shop.example.invalid/validation";
 const data = (source, name) => source.match(new RegExp('(?:^|\\s)' + name + '="([^"]*)"'))?.[1];
@@ -31,7 +32,9 @@ function fixture(mode = "guest", channel = "regular", nativeStepClick = false) {
   assert.equal(options.length, 2);
   const controls = new Map(), wrappers = new Map(), radios = new Map();
   const listeners = new Map(), delegated = new Map(), native = new Map();
+  const windowListeners = new Map(), navigation = new EventTarget();
   const requests = [], orderability = [], posts = [];
+  let processingTimeout = null;
   const condition = { name: termsName, value: "1", checked: true };
   const prefix = channel === "card" ? "jet_card_" : "jet_";
   const button = {
@@ -122,6 +125,7 @@ function fixture(mode = "guest", channel = "regular", nativeStepClick = false) {
     const key = form.dataset.jetCheckout;
     form.fields.push({ id: key + "vnoski", name: key + "vnoski_input", value: String(option.term) });
     for (const field of form.fields) if (field.id) controls.set(field.id, field);
+    controls.set(key + "loader_message", { hidden: true, toggleAttribute(_, pending) { this.pending = pending; } });
     controls.get(key + "parva").value = "25.50";
     controls.get(key + "egn").value = "0001010003";
     controls.get(key + "uslovia").checked = controls.get(key + "uslovia1").checked = true;
@@ -150,7 +154,19 @@ function fixture(mode = "guest", channel = "regular", nativeStepClick = false) {
   }
   $.ajax = (request) => requests.push(request);
   const sandbox = vm.createContext({
-    jQuery: $, document, window: { addEventListener() {} }, URLSearchParams, setTimeout, clearTimeout,
+    jQuery: $, document, window: { navigation, addEventListener: (type, handler) => windowListeners.set(type, handler) },
+    URLSearchParams,
+    setTimeout(callback, delay) {
+      if (delay === 30000) {
+        processingTimeout = callback;
+        return "processing";
+      }
+      return setTimeout(callback, delay);
+    },
+    clearTimeout(id) {
+      if (id === "processing") processingTimeout = null;
+      else clearTimeout(id);
+    },
     prestashop: { urls: { base_url: "https://shop.example.invalid/" }, on: (event, handler) => native.set(event, handler) },
   });
   for (const script of scripts) script.runInContext(sandbox);
@@ -170,6 +186,8 @@ function fixture(mode = "guest", channel = "regular", nativeStepClick = false) {
     form: () => wrappers.get("pay-with-" + selectedRadio.id + "-form").form,
     replaceForm: () => mount(selectedOption, selectedRadio),
     native, dispatch, selectPayment: () => delegated.get("change")(),
+    navigation, pagehide: () => windowListeners.get("pagehide")(),
+    expireProcessing: () => processingTimeout(),
   };
 }
 
@@ -210,7 +228,41 @@ function assertAuthorized(f, mode, channel, quote) {
   assert.deepEqual(result.nativeMail, [["order_conf", false]]);
 }
 
+function assertProcessing(f, active) {
+  const status = f.controls.get(f.prefix + "loader_message");
+  assert.equal(status.hidden, !active);
+  assert.equal(status.pending, active);
+  assert.equal(status.textContent, active ? "Изпращане на заявката. Моля, изчакайте…" : "");
+}
+
 (async () => {
+  for (const channel of ["regular", "card"]) {
+    const aborted = fixture("guest", channel);
+    const refreshed = aborted.respond(await begin(aborted));
+    assertAuthorized(aborted, "guest", channel, refreshed);
+    assertProcessing(aborted, true);
+    const abort = new AbortController();
+    aborted.navigation.dispatchEvent(Object.assign(new Event("navigate"), {
+      formData: aborted.posts[0].body, signal: abort.signal,
+    }));
+    abort.abort();
+    assertProcessing(aborted, false);
+    aborted.button.click();
+    assert.equal(aborted.orderability.length, 0, "An aborted navigation cannot authorize a duplicate POST");
+
+    const noNavigation = fixture("guest", channel);
+    noNavigation.respond(await begin(noNavigation));
+    assertProcessing(noNavigation, true);
+    noNavigation.expireProcessing();
+    assertProcessing(noNavigation, false);
+    noNavigation.button.click();
+    assert.equal(noNavigation.orderability.length, 0, "The visual fallback cannot authorize a duplicate POST");
+    noNavigation.pagehide();
+    assertProcessing(noNavigation, false);
+    assert.equal(noNavigation.posts.length, 1);
+  }
+  console.log("PASS Regular and Card processing status, native navigation abort and bounded non-navigation cleanup with the one-POST guard.");
+
   const routine = fixture("guest", "regular", true);
   routine.respond(clickWithDiscovery(routine));
   assert.equal(routine.requests.length, 1, "Discovery starts the preview while native orderability is pending");

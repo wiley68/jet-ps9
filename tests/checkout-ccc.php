@@ -9,7 +9,7 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 if (!isset($argv[1])) {
-    fwrite(STDERR, "Usage: php tests/checkout-ccc.php <extracted PrestaShop 9.2.1 release>\n");
+    fwrite(STDERR, "Usage: php tests/checkout-ccc.php <extracted PrestaShop 9.2.1 release> [extracted creditjet]\n");
     exit(1);
 }
 
@@ -25,10 +25,12 @@ foreach (['AbstractAssetManager', 'JavascriptManager', 'StylesheetManager', 'JsM
 
 class Configuration
 {
+    public static int $version = 113;
+
     public static function get(string $key): int
     {
         expect(in_array($key, ['PS_CCCJS_VERSION', 'PS_CCCCSS_VERSION'], true), 'Unexpected CCC configuration key.');
-        return 113;
+        return self::$version;
     }
 }
 
@@ -52,7 +54,7 @@ class PaymentModule
 $filesystem = new Filesystem();
 $root = $filesystem->tempnam(sys_get_temp_dir(), 'jet-checkout-ccc-');
 $filesystem->remove($root);
-$moduleRoot = dirname(__DIR__);
+$moduleRoot = $argv[2] ?? dirname(__DIR__);
 try {
     $modulePath = "$root/modules/creditjet";
     $filesystem->mkdir(["$modulePath/js", "$modulePath/css"], 0700);
@@ -104,6 +106,8 @@ try {
     $registered = $assets['bottom']['external'];
     expect(array_keys($registered) === ['module-creditjet-basket-js', $id], 'Checkout asset order changed.');
     expect($registered[$id]['server'] === 'local' && $registered[$id]['attribute'] === '', 'Checkout is excluded from CCC.');
+    expect(str_ends_with($registered['module-creditjet-basket-js']['uri'], '?' . filemtime("$modulePath/js/creditjet_front.js")),
+        'The unbundled shared JS must include its file version.');
 
     // Keep an old generated file at the same CCC version used by the current asset list.
     $oldPath = '/modules/creditjet/js/creditjet_checkout.js';
@@ -119,6 +123,41 @@ try {
     expect(str_contains($bundle, 'calculateForConfirmation') && !str_contains($bundle, 'legacyCheckoutFixture'),
         'The new bundle must contain F02 continuation.');
 
+    $oldFrontPath = '/modules/creditjet/js/creditjet_basket.js';
+    $filesystem->dumpFile($root . $oldFrontPath, 'window.legacyFrontFixture=true;');
+    $oldAssets = $assets;
+    $oldAssets['bottom']['external']['module-creditjet-basket-js']['path'] = $oldFrontPath;
+    $old = $reducer->reduceJs($oldAssets)['bottom']['external']['bottom-js-ccc'];
+    expect($old['uri'] !== $current['uri'] && str_contains($bundle, 'data-jet-pending'),
+        'Checkout reused the ALIGN-07 JavaScript bundle.');
+
+    $directory = getenv('JET_VISUAL_HTML_DIR');
+    $currentStyles = $controller->styles->getList();
+    expect(array_keys($currentStyles['external']) === ['module-creditjet-financing-css', 'module-creditjet-checkout-css'],
+        'Checkout CSS is missing, duplicated or out of order.');
+    $checkoutCss = $reducer->reduceCss($currentStyles)['external']['theme-ccc'];
+    expect(str_contains(file_get_contents($checkoutCss['path']), 'RobotoCondensed-Variable.ttf'),
+        'Checkout CCC bundle lacks the local font.');
+
+    $filesystem->dumpFile($current['path'], 'window.staleF01Fixture=true;');
+    $filesystem->dumpFile($checkoutCss['path'], '.staleF01Fixture{color:red}');
+    $staleJs = $reducer->reduceJs($assets)['bottom']['external']['bottom-js-ccc'];
+    $staleCss = $reducer->reduceCss($currentStyles)['external']['theme-ccc'];
+    expect(str_contains(file_get_contents($staleJs['path']), 'staleF01Fixture')
+        && str_contains(file_get_contents($staleCss['path']), 'staleF01Fixture'), 'Expected native same-version cache reuse.');
+    ++Configuration::$version;
+    $current = $reducer->reduceJs($assets)['bottom']['external']['bottom-js-ccc'];
+    $checkoutCss = $reducer->reduceCss($currentStyles)['external']['theme-ccc'];
+    expect($current['uri'] !== $staleJs['uri'] && str_contains(file_get_contents($current['path']), 'clearSubmissionStatus')
+        && $checkoutCss['uri'] !== $staleCss['uri']
+        && str_contains(file_get_contents($checkoutCss['path']), 'jet_financial_message[data-jet-pending]'),
+        'Native cache refresh must serve the updated Checkout JS and CSS.');
+    echo "PASS native CCC refresh replaces same-path stale JavaScript and CSS with F01 assets.\n";
+    if ($directory !== false) {
+        copy($current['path'], "$directory/checkout-ccc.js");
+        copy($checkoutCss['path'], "$directory/checkout-ccc.css");
+    }
+
     echo "PASS native CCC selects the current Checkout bundle at the same cache version.\n";
 
     foreach (['product' => 'product-offers', 'cart' => 'cart-eligibility'] as $page => $test) {
@@ -130,16 +169,24 @@ try {
         $styles = $controller->styles->getList();
         $wideStyle = 'module-creditjet-wide-button-css';
         expect(array_keys($scripts['bottom']['external']) === ['module-creditjet-basket-js', "module-creditjet-$page-js"]
-            && array_keys($styles['external']) === ["module-creditjet-$page-css", $wideStyle],
+            && array_keys($styles['external']) === ['module-creditjet-financing-css', $wideStyle],
             "Uncombined $page assets are missing, duplicated or out of order.");
         $oldStyles = $styles;
-        unset($oldStyles['external'][$wideStyle]);
+        $oldCssPath = "/modules/creditjet/css/creditjet_$page.css";
+        $filesystem->dumpFile($root . $oldCssPath, '.legacyFrontFixture{color:red}');
+        $oldStyles['external']['module-creditjet-financing-css']['path'] = $oldCssPath;
         $oldCss = $reducer->reduceCss($oldStyles)['external']['theme-ccc'];
         $currentCss = $reducer->reduceCss($styles)['external']['theme-ccc'];
         expect($oldCss['uri'] !== $currentCss['uri']
-            && !str_contains(file_get_contents($oldCss['path']), '.jet_wide_button')
+            && str_contains(file_get_contents($oldCss['path']), 'legacyFrontFixture')
+            && str_contains(file_get_contents($currentCss['path']), 'RobotoCondensed-Variable.ttf')
             && str_contains(file_get_contents($currentCss['path']), '.jet_wide_button'), "Stale $page CCC CSS was reused.");
+        $oldAssets = $scripts;
+        $oldAssets['bottom']['external']['module-creditjet-basket-js']['path'] = $oldFrontPath;
+        $old = $reducer->reduceJs($oldAssets)['bottom']['external']['bottom-js-ccc'];
         $script = $reducer->reduceJs($scripts)['bottom']['external']['bottom-js-ccc'];
+        expect($old['uri'] !== $script['uri'] && str_contains(file_get_contents($script['path']), 'data-jet-pending'),
+            "$page reused the ALIGN-07 JavaScript bundle.");
         $process = proc_open(['node', __DIR__ . "/$test.cjs", $script['path']], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
         expect(is_resource($process), "Could not start the $page combined script test.");
         fclose($pipes[0]);

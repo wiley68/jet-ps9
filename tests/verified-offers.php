@@ -139,7 +139,16 @@ foreach (['', '123456789', '12345678901', '１２３４５６７８９０', ' 00
 }
 rejected('product-regular', 'missing EGN', ['offer' => $product, 'remove' => ['jet_egn']], 'missing_financing_identity');
 rejected('product-regular', 'absent final consent', ['offer' => $product, 'remove' => ['jet_uslovia2']], 'missing_financing_consent');
-rejected('product-regular', 'missing guest Address', $guestA + ['offer' => $guestQuote, 'remove' => ['jet_address']], 'missing_application_address');
+foreach (['product', 'cart'] as $page) {
+    foreach (['regular', 'card'] as $channel) {
+        $scenario = "$page-$channel";
+        $quote = offerCase($scenario, 'calculate', $guestA)['response'];
+        rejected($scenario, "$scenario missing guest Address",
+            $guestA + ['offer' => $quote, 'remove' => ['jet_address']], 'missing_application_address');
+        rejected($scenario, "$scenario down payment changed while using previous offer",
+            $guestA + ['offer' => $quote, 'post' => ['jet_parva' => '0.00']], 'stale_financial_values');
+    }
+}
 rejected('product-regular', 'wrong address owner', ['offer' => $product, 'addressOwner' => 52, 'remove' => ['jet_address']], 'missing_application_address');
 rejected('product-regular', 'invalid Address', $guestA + ['offer' => $guestQuote, 'post' => ['jet_address' => 'ул. <невалидна>']], 'invalid_application_address');
 rejected('product-regular', 'oversized Address', $guestA + ['offer' => $guestQuote, 'post' => ['jet_address' => str_repeat('а', 129)]], 'invalid_application_address');

@@ -7,20 +7,21 @@
     <input type="hidden" id="jet_source" name="jet_source" value="" />
 
     <div id="jet_alert_overlay" class="jet_alert_overlay"></div>
-    <p id="jet_financial_message" role="status" hidden></p>
+    <p id="jet_financial_message" class="jet_financial_message" role="status" hidden></p>
+    <p class="jet_checkout_description">Моля, изберете подходящите за Вас условия:</p>
     <div class="jet_panel">
-        <div class="jet_row">
-            <div class="{$jet_column_left}">
-                Първоначална вноска ({$jet_sign})
+        <div class="jet_row jet_row_parva">
+            <div class="jet_column_left">
+                <label for="jet_parva">Първоначална вноска ({$jet_sign})</label>
             </div>
-            <div class="{$jet_column_right}">
+            <div class="jet_column_right">
                 <input class="jet_input_text_active" type="number" min="0" step="0.01" id="jet_parva" name="jet_parva_input"
-                    value=0 />
+                    value="0" />
                 <button type="button" id="btn_preizcisli" class="jet_button_preizcisli">Преизчисли</button>
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
+            <div class="jet_column_left">
                     Цена на стоките ({$jet_sign})
             </div>
             <div class="jet_column_right">
@@ -32,8 +33,8 @@
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
-                Брой погасителни вноски
+            <div class="jet_column_left">
+                <label for="jet_vnoski">Брой погасителни вноски</label>
             </div>
             <div class="jet_column_right">
                 <select id="jet_vnoski" name="jet_vnoski_input" class="jet_input_text">
@@ -51,7 +52,7 @@
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
+            <div class="jet_column_left">
                     Общо кредит ({$jet_sign})
             </div>
             <div class="jet_column_right">
@@ -63,7 +64,7 @@
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
+            <div class="jet_column_left">
                     Месечна вноска ({$jet_sign})
             </div>
             <div class="jet_column_right">
@@ -75,7 +76,7 @@
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
+            <div class="jet_column_left">
                 Фикс ГПР (%)
             </div>
             <div class="jet_column_right">
@@ -87,7 +88,7 @@
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
+            <div class="jet_column_left">
                 ГЛП (%)
             </div>
             <div class="jet_column_right">
@@ -99,7 +100,7 @@
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
+            <div class="jet_column_left">
                     Общо плащания ({$jet_sign})
             </div>
             <div class="jet_column_right">
@@ -111,8 +112,8 @@
             </div>
         </div>
         <div class="jet_row">
-            <div class="{$jet_column_left}">
-                ЕГН *
+            <div class="jet_column_left">
+                <label for="jet_egn">ЕГН *</label>
             </div>
             <div class="jet_column_right">
                 <input class="jet_input_text_active jet_left" type="text" id="jet_egn" name="jet_egn"
@@ -122,24 +123,23 @@
         <div class="jet_hr"></div>
         <div class="jet_row_footer">
             <div style="padding-bottom: 5px;">
-                <input type="checkbox" name="jet_uslovia" value="1" id="jet_uslovia" class="jet_uslovia" required />
+                <input type="checkbox" name="jet_uslovia" value="1" id="jet_uslovia" aria-labelledby="jet_uslovia_label" class="jet_uslovia" required />
                 &nbsp;&nbsp;&nbsp;
                 <a href="https://www.postbank.bg/common-conditions-PFBG" class="jet_uslovia_a"
-                    title="Условия за кандидатстване на ПБ Лични Финанси" target="_blank">
-                    <span style="font-size: 12px;">Запознах се с условията за кандидатстване на ПБ Лични финанси</span>
+                    title="Условия за кандидатстване на ПБ Лични Финанси" target="_blank" rel="noopener">
+                    <span id="jet_uslovia_label" style="font-size: 12px;">Запознах се с условията за кандидатстване на ПБ Лични финанси</span>
                 </a>
             </div>
             <div>
-                <input type="checkbox" name="jet_uslovia1" value="1" id="jet_uslovia1" class="jet_uslovia" required />
+                <input type="checkbox" name="jet_uslovia1" value="1" id="jet_uslovia1" aria-labelledby="jet_uslovia1_label" class="jet_uslovia" required />
                 &nbsp;&nbsp;&nbsp;
                 <a href="https://www.postbank.bg/Personal-Data-PFBG-retailers" class="jet_uslovia_a"
                     title="Регламент (ЕС) 2016/679 от 27 април 2016 г. за защита на физическите лица по отношение на обработката на лични данни и за свободното движение на такива данни и за отмяна на Директива 95/46 / ЕО"
-                    target="_blank">
-                    <span style="font-size: 12px;">"GDPR" означава Регламент (ЕС) 2016/679 от 27 април 2016 г. за защита
-                        на физическите лица по отношение на обработката на лични данни и за свободното движение на
-                        такива данни и за отмяна на Директива 95/46 / ЕО</span>
+                    target="_blank" rel="noopener">
+                    <span id="jet_uslovia1_label" style="font-size: 12px;">"GDPR" означава Регламент (ЕС) 2016/679 от 27 април 2016 г. за защита на физическите лица по отношение на обработката на лични данни и за свободното движение на такива данни и за отмяна на Директива 95/46 / ЕО</span>
                 </a>
             </div>
         </div>
+        <p id="jet_loader_message" class="jet_financial_message" role="status" hidden></p>
     </div>
 </form>

@@ -9,7 +9,10 @@ const events = new Map();
 const requests = [];
 const alerts = [];
 const control = (id) => {
-  if (!controls.has(id)) controls.set(id, { value: "", dataset: {}, classList: { add() {}, toggle() {} } });
+  if (!controls.has(id)) controls.set(id, {
+    value: "", dataset: {}, focus() {}, toggleAttribute() {}, setAttribute() {},
+    classList: { add() {}, toggle() {} },
+  });
   return controls.get(id);
 };
 for (const [id, value] of Object.entries({
@@ -55,7 +58,7 @@ const context = vm.createContext({
   setTimeout() {}, clearTimeout() {}, requestAnimationFrame: (callback) => callback(),
 });
 const sources = process.argv[2] ? [process.argv[2]] :
-  ["creditjet_basket.js", "creditjet_product.js"].map((file) => path.join(__dirname, "..", "js", file));
+  ["creditjet_front.js", "creditjet_product.js"].map((file) => path.join(__dirname, "..", "js", file));
 for (const source of sources) {
   vm.runInContext(readFileSync(source, "utf8"), context);
 }

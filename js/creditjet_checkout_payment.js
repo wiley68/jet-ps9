@@ -26,7 +26,11 @@ jQuery(document).ready(function ($) {
   const hasCurrentOffer = (channel) => ui.hasOffer(channel.offer)
     && channel.offer.jet_vnoski === control(channel, "vnoski").val()
     && channel.initial === (control(channel, "parva").val() || "0");
-  const status = (channel, message) => control(channel, "financial_message").text(message).prop("hidden", !message);
+  const status = (channel, message) => {
+    const loading = message === ui.pending || message === ui.sending;
+    ui.setStatus(channel.prefix + "financial_message", loading ? "" : message);
+    ui.setStatus(channel.prefix + "loader_message", loading && selected() === channel ? message : "");
+  };
   const canConfirm = (channel, form, allowPending = false) => form && form === paymentForm(channel)
     && selected() === channel && (!cartPending || allowPending) && !ui.hasInformation()
     && nativeConditions().every((field) => field.checked);
@@ -39,8 +43,15 @@ jQuery(document).ready(function ($) {
       && nativeConditions().length === conditions.length
       && nativeConditions().every((field, index) => field === conditions[index]);
   };
+  const clearSubmissionStatus = (attempt) => {
+    clearTimeout(attempt.processingTimer);
+    if (confirmation !== attempt) return;
+    const id = attempt.channel.prefix + "loader_message";
+    if (document.getElementById(id)?.textContent === ui.sending) ui.setStatus(id, "");
+  };
   const releaseConfirmation = () => {
     if (!confirmation) return;
+    if (confirmation.submitted) clearSubmissionStatus(confirmation);
     confirmation = null;
     const button = confirmationButton();
     if (button) button.classList.toggle("disabled", button.disabled);
@@ -379,8 +390,20 @@ jQuery(document).ready(function ($) {
     for (const field of nativeConditions()) {
       if (field.checked) event.formData.set(field.name, field.value);
     }
-    if (confirmation?.ready && confirmation.form === event.target) confirmation.submitted = true;
+    if (confirmation?.ready && !confirmation.submitted && confirmation.form === event.target) {
+      const attempt = confirmation;
+      attempt.submitted = true;
+      status(attempt.channel, ui.sending);
+      // A native POST can finish without navigating or notifying this page.
+      attempt.processingTimer = setTimeout(() => clearSubmissionStatus(attempt), 30000);
+    }
   }, true);
+  window.navigation?.addEventListener("navigate", ({ formData, signal }) => {
+    const attempt = confirmation;
+    if (attempt?.submitted && formData?.get(attempt.channel.prefix + "submission_id") === attempt.offer.jet_submission_id) {
+      signal.addEventListener("abort", () => clearSubmissionStatus(attempt), { once: true });
+    }
+  });
   document.addEventListener("click", (event) => {
     if (event.target.closest?.('[data-link-action="remove-voucher"]')) beginCartUpdate();
   }, true);
@@ -416,6 +439,7 @@ jQuery(document).ready(function ($) {
     releaseConfirmation();
     channels.forEach((channel) => control(channel, "egn").val(""));
     beginCartUpdate();
+    channels.forEach((channel) => status(channel, ""));
   });
   window.addEventListener("pageshow", ({ persisted }) => { if (persisted) refresh(); });
   restoreNativeReload();

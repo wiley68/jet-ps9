@@ -234,3 +234,26 @@ bash tests/visual-browser-fixtures.sh /path/to/extracted/prestashop-9.2.1 "$brow
 ```
 
 [ALIGN-07 implementation and verification report](PS9-ALIGN-07.md)
+
+## PS9-ALIGN-08 Front Office visual parity
+
+Run from the module root with the approved PrestaShop 9.2.1 release extracted locally and the pinned sibling JET-WOO repository present.
+
+```sh
+php tests/front-office-visual.php /path/to/extracted/prestashop-9.2.1
+browser_fixture_dir=$(mktemp -d)
+bash tests/visual-browser-fixtures.sh /path/to/extracted/prestashop-9.2.1 "$browser_fixture_dir"
+node tests/checkout-submission.cjs "$browser_fixture_dir/checkout-ccc.js"
+```
+
+The Smarty regression compares exact labels and consent text with the pinned Woo PHP renderers, including the native Checkout forms, guest Address and the bundled Roboto Condensed asset. It also checks authoritative quotes with equivalent prices, terms and down payments. The browser fixtures use synthetic data and intercept Front Office AJAX.
+
+Open the `*-front-individual.html`, `*-front-ccc.html` and `woo-*-front.html` files at 1280, 768 and 390 CSS pixels. Each sets `data-jet-front-result` and records measurements in `data-jet-measurements`. Use `?view=buttons`, `?view=calculator&channel=card` or `?view=application&channel=regular` to capture a visible state.
+
+[ALIGN-08 implementation and verification report](PS9-ALIGN-08.md)
+
+### ALIGN-08-F01 Front Office refinements
+
+The same browser fixtures exercise automatic and manual Product/Cart down-payment refresh, stale responses, required Address, and active Checkout loaders in Regular and Card. The Checkout fixture blocks form network requests and records the browser's native form data. The separate `checkout-submission.cjs` regression passes the single authorized POST to the offline validation controller and checks cleanup after abort or completion without navigation.
+
+Run `checkout-ccc.php` with the extracted module directory as the second argument to verify packaged JS and CSS. The test seeds stale bundles at the existing asset paths and checks the updated bundles after a native cache version change. Use the approved clean installation and native cache refresh when accepting the ZIP.

@@ -15,7 +15,7 @@ const requests = [];
 const dialogs = [];
 const control = (id) => {
   if (!controls.has(id)) {
-    controls.set(id, {});
+    controls.set(id, { toggleAttribute() {} });
   }
   return controls.get(id);
 };
@@ -124,7 +124,7 @@ const context = vm.createContext({
   console, setTimeout, clearTimeout, URLSearchParams,
 });
 const runScript = (file) => vm.runInContext(readFileSync(path.join(moduleRoot, "js", file), "utf8"), context);
-runScript("creditjet_basket.js");
+runScript("creditjet_front.js");
 runScript("creditjet_checkout_payment.js");
 
 displayQuote("jet_", 0);
@@ -141,7 +141,7 @@ requests.shift().success(responses.belowFloor);
 previous.success(responses.card);
 assert.equal(control("jet_card_offer").value, "");
 assert.equal(control("jet_card_gpr").text, "");
-assert.equal(control("jet_card_financial_message").text, "Минималната месечна вноска е 10.00 евро.");
+assert.equal(control("jet_card_financial_message").textContent, "Минималната месечна вноска е 10.00 евро.");
 assert.equal(control("jet_card_vnoski option").options[1].disabled, true);
 assert.equal(control("jet_offer").value, responses.regular.jet_offer);
 console.log("PASS Checkout Regular and Card figures, cent inputs, term options and rejected/stale responses.");
@@ -184,7 +184,7 @@ exact.success({
 });
 assert.equal(control("jet_vnoski").value, "36");
 assert.equal(control("jet_offer").value, "");
-assert.equal(control("jet_financial_message").text, "Изберете допустим срок за изплащане.");
+assert.equal(control("jet_financial_message").textContent, "Изберете допустим срок за изплащане.");
 
 control("jet_vnoski").value = "3";
 event("change", "jet_vnoski");

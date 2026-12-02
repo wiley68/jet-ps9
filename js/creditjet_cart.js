@@ -16,14 +16,14 @@ jQuery(document).ready(function ($) {
   let quoteRevision = 0;
   let cartPending = false;
   let sending = false;
+  let calculatorTrigger = null;
   let lastConflict = null;
   let popup = null;
-  let downTimer = null;
   let submissionId = null;
 
   const container = () => document.querySelector(containerSelector);
   const popupOpen = () => popup?.isConnected && $(popup).is(":visible");
-  const status = (message) => $("#jet_financial_message").text(message).prop("hidden", !message);
+  const status = (message) => ui.setStatus("jet_financial_message", message);
   const updateActions = () => {
     const current = ui.hasOffer(quote) && !cartPending && !sending && !ui.hasInformation();
     const canContinue = current && $("#uslovia").is(":checked") && $("#uslovia1").is(":checked");
@@ -33,7 +33,7 @@ jQuery(document).ready(function ($) {
   };
   const invalidateQuote = () => {
     ++quoteRevision;
-    clearTimeout(downTimer);
+    cancelDownPayment();
     quote = null;
     ui.closeInformation();
     for (const id of Object.values(values)) $("#" + id).text("");
@@ -178,76 +178,33 @@ jQuery(document).ready(function ($) {
       if (current() && popupOpen()) status(ui.missingOffer);
     });
   };
-  const openPopup = (selectedCard) => {
+  const openPopup = (selectedCard, trigger) => {
     const scheme = preview?.jet_schemes[channelNames[selectedCard]]?.calculation;
     if (cartPending || sending || !scheme) return;
     card = selectedCard;
+    calculatorTrigger = trigger;
     lastConflict = null;
     $("#jet_vnoski").val(String(scheme.jet_vnoski));
     $("#jet_parva").val("0");
     $("#jet_step_1").show();
     $("#jet_step_2").hide();
     $(popup).show();
+    document.getElementById("jet_parva").focus();
     calculate();
   };
   const closePopup = () => {
+    if (sending) return;
     submissionId = null;
-    $("#jet_egn, #jet_address").val("");
-    $("#jet_address_error").text("");
+    $("#jet_egn").val("");
+    ui.resetAddress();
     invalidateQuote();
     $(popup).hide();
+    if (calculatorTrigger?.isConnected) calculatorTrigger.focus();
+    calculatorTrigger = null;
     $("#uslovia, #uslovia1, #uslovia2").prop("checked", false);
   };
 
-  const jetShowCustomAlert = (message, exit) => {
-    const jetAlertBox = $("<div></div>", {
-      id: "jet_alert_box",
-      css: {
-        position: "fixed",
-        top: "50%",
-        left: "50%",
-        transform: "translate(-50%, -50%)",
-        backgroundColor: "#fff",
-        padding: "20px",
-        borderRadius: "5px",
-        boxShadow: "0 0 10px rgba(0, 0, 0, 0.1)",
-        zIndex: "5000001",
-        width: "300px",
-        textAlign: "center",
-      },
-    });
-    const jetMessageText = $("<p></p>", {
-      text: message,
-      css: {
-        fontFamily: '"Roboto Condensed", sans-serif',
-        color: "#14532d",
-      },
-    });
-    jetAlertBox.append(jetMessageText);
-    const jetCloseButton = $("<button></button>", {
-      text: "Добре",
-      css: {
-        fontFamily: '"Roboto Condensed", sans-serif',
-        fontWeight: "500",
-        marginTop: "20px",
-        padding: "10px 20px",
-        border: "none",
-        backgroundColor: "#166534",
-        color: "#fff",
-        borderRadius: "3px",
-        cursor: "pointer",
-      },
-    });
-    jetCloseButton.on("click", function () {
-      jetAlertBox.remove();
-      if (exit) {
-        window.location.href = window.location.origin;
-      }
-      $("#jet_alert_overlay").removeClass("show");
-    });
-    jetAlertBox.append(jetCloseButton);
-    $("body").append(jetAlertBox);
-  };
+  const jetShowCustomAlert = (message, exit) => ui.showNotice($, message, exit ? () => { window.location.href = window.location.origin; } : null);
 
   const send = () => {
     if (sending) return;
@@ -261,8 +218,7 @@ jQuery(document).ready(function ($) {
     const offer = quote;
     sending = true;
     updateActions();
-    status(ui.sending);
-    $("#jet_alert_overlay").addClass("show");
+    $("#jet_alert_overlay").text(ui.sending).addClass("show");
     const interrupted = () => {
       sending = false;
       updateActions();
@@ -356,9 +312,15 @@ jQuery(document).ready(function ($) {
       document.getElementById("jet_email").classList.add("error");
       check = false;
     }
-    return window.CreditjetBasket.checkAddress() && check;
+    const valid = window.CreditjetBasket.checkAddress() && check;
+    if (!valid) document.querySelector("#jet_step_2 input.error")?.focus();
+    return valid;
   };
 
+  const cancelDownPayment = ui.bindDownPayment($, () => {
+    invalidateQuote();
+    status(ui.pending);
+  }, calculate);
   adoptPopup();
   const rendered = container();
   if (rendered && rendered.dataset.jetSource) {
@@ -371,22 +333,24 @@ jQuery(document).ready(function ($) {
   }
 
   $(document).on("click", "#btn_jet, #btn_jet_card", function () {
-    openPopup(this.id === "btn_jet_card" ? 1 : 0);
+    openPopup(this.id === "btn_jet_card" ? 1 : 0, this);
   });
   $(document).on("click", "#back_jetcredit, #close_jetcredit", closePopup);
+  ui.bindCalculatorControls($, closePopup, () => sending);
   $(document).on("click", "#buy_jetcredit", () => {
     if ($("#buy_jetcredit").prop("disabled")) return;
     $("#jet_step_1").hide();
     $("#jet_step_2").show();
+    document.getElementById("jet_name").focus();
   });
   $(document).on("click", "#back2_jetcredit", () => {
     $("#jet_step_2").hide();
     $("#jet_step_1").show();
+    document.getElementById("jet_parva").focus();
   });
   $(document).on("click", "#buy2_jetcredit", () => {
     if (!$("#buy2_jetcredit").prop("disabled")) send();
   });
-  $(document).on("click", ".jet_input_text_active.error", function () { $(this).removeClass("error"); });
   $(document).on("input", "#jet_egn, #jet_phone", function () {
     const allowed = this.id === "jet_egn" ? /[^0-9]/g : /[^+0-9]/g;
     this.value = this.value.replace(allowed, "");
@@ -394,12 +358,7 @@ jQuery(document).ready(function ($) {
   });
   $(document).on("change", "#uslovia, #uslovia1, #uslovia2", updateActions);
   $(document).on("click", "#btn_preizcisli", calculate);
-  $(document).on("change", "#jet_vnoski, #jet_parva", calculate);
-  $(document).on("input", "#jet_parva", () => {
-    invalidateQuote();
-    status(ui.pending);
-    downTimer = setTimeout(calculate, 250);
-  });
+  $(document).on("change", "#jet_vnoski", calculate);
 
   if (typeof prestashop.on === "function") {
     prestashop.on("updateCart", beginCartUpdate);

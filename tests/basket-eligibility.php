@@ -255,7 +255,7 @@ try {
     }
 
     $sourceMessages = file_get_contents(__DIR__ . '/../../jet-woo/js/jetcredit_offers.js');
-    $targetMessages = file_get_contents(__DIR__ . '/../js/creditjet_basket.js');
+    $targetMessages = file_get_contents(__DIR__ . '/../js/creditjet_front.js');
     foreach ([
         'Информация', 'Добре', 'Преизчисляване…', 'Изберете допустим срок за изплащане.',
         'Няма актуална потвърдена оферта. Моля, преизчислете условията.', 'Финансирането е достъпно само в евро.',
