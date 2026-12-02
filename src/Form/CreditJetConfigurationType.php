@@ -5,179 +5,120 @@ declare(strict_types=1);
 namespace PrestaShop\Module\CreditJet\Form;
 
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
-use PrestaShopBundle\Form\Admin\Type\TranslatorAwareType;
-use PrestaShopBundle\Form\Admin\Type\SwitchType;
+use Symfony\Component\Form\AbstractType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
-use Symfony\Component\Form\Extension\Core\Type\NumberType;
+use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
+use Symfony\Component\Form\FormError;
+use Symfony\Component\Form\FormEvent;
+use Symfony\Component\Form\FormEvents;
+use Symfony\Component\OptionsResolver\OptionsResolver;
 
-/**
- * CreditJet Configuration Form Type
- *
- * Defines the form structure for CreditJet module configuration in the admin panel.
- * This form includes settings for enabling/disabling the module, configuring interest rates,
- * setting up email addresses, store identifiers, and various display options.
- */
-class CreditJetConfigurationType extends TranslatorAwareType
+final class CreditJetConfigurationType extends AbstractType
 {
-    /**
-     * Build the CreditJet configuration form
-     *
-     * Creates all form fields for the CreditJet module configuration including:
-     * - Module enable/disable switch
-     * - Email and store identifier settings
-     * - Interest rate configurations for regular and card payments
-     * - Default installment period settings
-     * - Display options (cart button, card payment button)
-     * - UI customization (spacing, labels, minimum amounts)
-     * - Currency operation mode settings
-     *
-     * @param FormBuilderInterface $builder Form builder instance
-     * @param array $options Form options
-     *
-     * @return void
-     */
+    public const FIELDS = [
+        'management' => ['jet_status_in', 'jet_cart_show', 'jet_card_in', 'jet_vnoska'],
+        'functional' => ['jet_email', 'jet_id', 'jet_vnoski_default', 'jet_purcent', 'jet_purcent_card', 'jet_minprice'],
+        'visual' => ['jet_gap', 'jet_z1'],
+    ];
+    public const REGULAR_RATES = ['0.00', '0.80', '0.99', '1.00', '1.10', '1.20', '1.40'];
+    public const CARD_RATES = ['0.00', '0.80', '0.90', '0.99', '1.00', '1.10', '1.20', '1.40'];
+
+    private const TEXT = [
+        'jet_status_in' => [
+            'Включи модула',
+            'Показвай бутоните за закупуване на кредит през ПБ Лични Финанси',
+        ],
+        'jet_cart_show' => [
+            'Покажи бутоните в количката',
+            'Показвай бутоните за закупуване на кредит през ПБ Лични Финанси в количката',
+        ],
+        'jet_card_in' => [
+            'Използвайте метод на плащане чрез кредитна карта',
+            'Предоставя се възможност за закупуване на кредит през ПБ Лични Финанси със заявката за лизинг направена по метода с кредитна карта',
+        ],
+        'jet_vnoska' => [
+            'Покажи вноска',
+            'Дали да се показва текст, в дясно от бутона указващ месечната вноска за избрания период на лизинг?',
+        ],
+        'jet_email' => [
+            'Избери email за изпращане',
+            'Получатели на банковите заявления. Използвайте "pf-online.shop@postbank.bg" за изпращане на заявките към ПБ Лични Финанси. Въведете валидни адреси, разделени със запетая. При празен списък заявката се регистрира в магазина за ръчна обработка, без изпращане до банката. При невалиден адрес заявката не се приема. Няма автоматичен резервен получател.',
+        ],
+        'jet_id' => [
+            'Избери идентификатор на магазина за изпращане',
+            'Избери идентификатор на магзина, който да се изпраща към Банката заедно със заявката за лизинг. По този идентификатор Банката ще разпознава Вашите заявки',
+        ],
+        'jet_vnoski_default' => [
+            'Избор на брой вноски по-подразбиране',
+            'Избор на брой вноски по-подразбиране в продуктовата страница',
+        ],
+        'jet_purcent' => ['Избор на процент лихва', 'Избор на процент лихва'],
+        'jet_purcent_card' => [
+            'Процент за лихва чрез кредитна карта',
+            'Избор на таблица за процент за лихва за заявката за лизинг направена по метода с кредитна карта',
+        ],
+        'jet_minprice' => [
+            'Минимална сума',
+            'Минимално възможната сума на стоките за закупуване на кредит през ПБ Лични Финанси',
+        ],
+        'jet_gap' => [
+            'Празно място над бутона',
+            'Празно място над бутона в px. Използва се за подредба на бутоните, когато са повече от един',
+        ],
+        'jet_z1' => [
+            'Заглавие на блока',
+            'Удебелен текст над бутона. Ако се остави празно, текстът няма да се показва.',
+        ],
+    ];
+
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $builder
-            ->add('jet_status_in', SwitchType::class, [
-                'label' => $this->trans('Enable module', 'Modules.Creditjet.Admin'),
-                'help'  => $this->trans('Show credit purchase buttons through PB Personal Finance', 'Modules.Creditjet.Admin'),
-            ])
+        $section = $options['section'];
+        $fields = self::FIELDS[$section];
+        $terms = array_map('strval', JetFinancialRules::allowedTerms(301));
+        $choices = [
+            'jet_vnoski_default' => array_combine(array_map(static fn (string $term) => $term . ' месеца', $terms), $terms),
+            'jet_purcent' => self::rateChoices(self::REGULAR_RATES),
+            'jet_purcent_card' => self::rateChoices(self::CARD_RATES),
+        ];
 
-            ->add('jet_email', TextType::class, [
-                'label'    => $this->trans('Select email for sending', 'Modules.Creditjet.Admin'),
-                'help'     => $this->trans(
-                    'Bank application recipients. Use "pf-online.shop@postbank.bg" to send applications to PB Personal Finance. Enter valid addresses separated by commas. If the list is empty, the application is registered in the shop for manual processing without sending it to the bank. An invalid address prevents the application from being accepted. There is no automatic fallback recipient.',
-                    'Modules.Creditjet.Admin'
-                ),
-                'required' => false,
-                'empty_data' => '',
-                'trim' => false,
-            ])
+        foreach ($fields as $field) {
+            [$label, $help] = self::TEXT[$field];
+            $common = ['label' => $label, 'help' => $help, 'invalid_message' => 'Невалидна стойност.'];
+            if ($section === 'management') {
+                $builder->add($field, HiddenType::class, $common + ['trim' => false]);
+            } elseif (isset($choices[$field])) {
+                $builder->add($field, ChoiceType::class, $common + ['choices' => $choices[$field], 'choice_translation_domain' => false]);
+            } else {
+                $builder->add($field, TextType::class, $common + ['required' => false, 'trim' => false, 'empty_data' => '']);
+            }
+        }
 
-            ->add('jet_id', TextType::class, [
-                'label'    => $this->trans('Select store identifier for sending', 'Modules.Creditjet.Admin'),
-                'help'     => $this->trans(
-                    'Select store identifier to be sent to the Bank along with the leasing request. The Bank will identify your requests by this identifier',
-                    'Modules.Creditjet.Admin'
-                ),
-                'required' => true,
-            ])
+        // An omitted bank recipient field must not become an explicit blank list.
+        $builder->addEventListener(FormEvents::PRE_SUBMIT, static function (FormEvent $event) use ($fields): void {
+            $submitted = $event->getData();
+            if (!is_array($submitted) || array_diff($fields, array_keys($submitted))) {
+                $event->getForm()->addError(new FormError('Имате непопълнени данни!'));
+            } elseif (array_diff(array_keys($submitted), [...$fields, '_token'])) {
+                $event->getForm()->addError(new FormError('Невалидни полета в настройките.'));
+            }
+        });
+    }
 
-            ->add('jet_purcent', ChoiceType::class, [
-                'label'      => $this->trans('Interest rate percentage selection', 'Modules.Creditjet.Admin'),
-                'help'       => $this->trans('Interest rate percentage selection', 'Modules.Creditjet.Admin'),
-                'required'   => true,
-                'choice_translation_domain' => false,
-                'choices'    => [
-                    '0.00%' => 0.00,
-                    '0.80%' => 0.80,
-                    '0.99%' => 0.99,
-                    '1.00%' => 1.00,
-                    '1.10%' => 1.10,
-                    '1.20%' => 1.20,
-                    '1.40%' => 1.40,
-                ],
-                'empty_data' => JetFinancialRules::DEFAULT_REGULAR_RATE,
-            ])
+    public function configureOptions(OptionsResolver $resolver): void
+    {
+        $resolver->setRequired('section');
+        $resolver->setAllowedValues('section', array_keys(self::FIELDS));
+        $resolver->setDefaults([
+            'translation_domain' => false,
+            'csrf_message' => 'Невалиден или липсващ защитен код. Презаредете страницата.',
+        ]);
+    }
 
-            ->add('jet_vnoski_default', ChoiceType::class, [
-                'label'      => $this->trans('Default number of installments selection', 'Modules.Creditjet.Admin'),
-                'help'       => $this->trans('Default number of installments selection on product page', 'Modules.Creditjet.Admin'),
-                'required'   => true,
-                'choices'    => [
-                    $this->trans('3 months', 'Modules.Creditjet.Admin')  => 3,
-                    $this->trans('6 months', 'Modules.Creditjet.Admin')  => 6,
-                    $this->trans('9 months', 'Modules.Creditjet.Admin')  => 9,
-                    $this->trans('10 months', 'Modules.Creditjet.Admin') => 10,
-                    $this->trans('12 months', 'Modules.Creditjet.Admin') => 12,
-                    $this->trans('15 months', 'Modules.Creditjet.Admin') => 15,
-                    $this->trans('18 months', 'Modules.Creditjet.Admin') => 18,
-                    $this->trans('24 months', 'Modules.Creditjet.Admin') => 24,
-                    $this->trans('30 months', 'Modules.Creditjet.Admin') => 30,
-                    $this->trans('36 months', 'Modules.Creditjet.Admin') => 36,
-                ],
-                'empty_data' => JetFinancialRules::DEFAULT_TERM,
-            ])
-
-            ->add('jet_cart_show', SwitchType::class, [
-                'label' => $this->trans('Show button in cart', 'Modules.Creditjet.Admin'),
-                'help'  => $this->trans('Show credit purchase button through PB Personal Finance in cart', 'Modules.Creditjet.Admin'),
-            ])
-
-            ->add('jet_card_in', SwitchType::class, [
-                'label' => $this->trans('Show button for sending via credit card', 'Modules.Creditjet.Admin'),
-                'help'  => $this->trans(
-                    'Show credit purchase button through PB Personal Finance with leasing request made via credit card method',
-                    'Modules.Creditjet.Admin'
-                ),
-            ])
-
-            ->add('jet_purcent_card', ChoiceType::class, [
-                'label'      => $this->trans('Interest rate percentage via credit card', 'Modules.Creditjet.Admin'),
-                'help'       => $this->trans(
-                    'Selection of interest rate percentage table for leasing request made via credit card method',
-                    'Modules.Creditjet.Admin'
-                ),
-                'required'   => true,
-                'choice_translation_domain' => false,
-                'choices'    => [
-                    '0.00%' => 0.00,
-                    '0.80%' => 0.80,
-                    '0.90%' => 0.90,
-                    '0.99%' => 0.99,
-                    '1.00%' => 1.00,
-                    '1.10%' => 1.10,
-                    '1.20%' => 1.20,
-                    '1.40%' => 1.40,
-                ],
-                'empty_data' => JetFinancialRules::DEFAULT_CARD_RATE,
-            ])
-
-            ->add('jet_count', TextType::class, [
-                'label'    => $this->trans('Order №', 'Modules.Creditjet.Admin'),
-                'help'     => $this->trans('Current leasing order number', 'Modules.Creditjet.Admin'),
-                'disabled' => true,
-                'required' => false,
-            ])
-
-            ->add('jet_gap', NumberType::class, [
-                'label'      => $this->trans('Empty space above button', 'Modules.Creditjet.Admin'),
-                'help'       => $this->trans(
-                    'Empty space above button in px. Used for button arrangement when there are more than one',
-                    'Modules.Creditjet.Admin'
-                ),
-                'required'   => false,
-                'empty_data' => 0,
-            ])
-
-            ->add('jet_z1', TextType::class, [
-                'label'    => $this->trans('Block title', 'Modules.Creditjet.Admin'),
-                'help'     => $this->trans(
-                    'Bold text above the button. If left empty, the text will not be displayed',
-                    'Modules.Creditjet.Admin'
-                ),
-                'required' => false,
-            ])
-
-            ->add('jet_vnoska', SwitchType::class, [
-                'label' => $this->trans('Show installment', 'Modules.Creditjet.Admin'),
-                'help'  => $this->trans(
-                    'Whether to show text to the right of the button indicating the monthly installment for the selected leasing period?',
-                    'Modules.Creditjet.Admin'
-                ),
-            ])
-
-            ->add('jet_minprice', NumberType::class, [
-                'label'      => $this->trans('Minimum amount', 'Modules.Creditjet.Admin'),
-                'help'       => $this->trans(
-                    'Minimum possible amount of goods for credit purchase through PB Personal Finance',
-                    'Modules.Creditjet.Admin'
-                ),
-                'required'   => true,
-                'empty_data' => JetFinancialRules::MIN_PRINCIPAL,
-            ]);
+    public static function rateChoices(array $rates): array
+    {
+        return array_combine(array_map(static fn (string $rate) => $rate . '% за целия период', $rates), $rates);
     }
 }

@@ -15,6 +15,25 @@ if ($operation === 'foreign-confirmation') {
     return;
 }
 
+if ($operation === 'admin-install-scope') {
+    class PrestaShopException extends Exception {}
+
+    Db::$shops = [1, 2];
+    Order::$records[90] = ['current_state' => 10, 'id_cart' => 80];
+    $orders = Order::$records;
+    $settings = Configuration::$settings;
+    $denied = [];
+    foreach (['install', 'uninstall'] as $action) {
+        try {
+            $module->$action();
+        } catch (PrestaShopException) {
+            $denied[] = $action;
+        }
+    }
+    $rendered = [$denied, Order::$records === $orders, Configuration::$settings === $settings];
+    return;
+}
+
 if ($operation === 'counter-installation') {
     OrderState::$records = [];
     unset(Configuration::$settings['JET_COUNT']);

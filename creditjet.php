@@ -18,6 +18,7 @@ if (!defined('_PS_VERSION_')) {
 
 use PrestaShop\Module\CreditJet\Model\JetBasketEligibility;
 use PrestaShop\Module\CreditJet\Model\JetApplicationCustomer;
+use PrestaShop\Module\CreditJet\Model\JetAdminShopScope;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
 use PrestaShop\Module\CreditJet\Model\JetDeliveryBoundary;
@@ -33,6 +34,7 @@ require_once __DIR__ . '/src/Model/JetBasketEligibility.php';
 require_once __DIR__ . '/src/Model/JetRequestIntegrity.php';
 require_once __DIR__ . '/src/Model/JetVerifiedOffer.php';
 require_once __DIR__ . '/src/Model/JetApplicationCustomer.php';
+require_once __DIR__ . '/src/Model/JetAdminShopScope.php';
 require_once __DIR__ . '/src/Model/JetOrderState.php';
 require_once __DIR__ . '/src/Model/JetSubmissionFailure.php';
 require_once __DIR__ . '/src/Model/JetSubmissionLog.php';
@@ -263,6 +265,8 @@ class Creditjet extends PaymentModule
      */
     public function install(): bool
     {
+        $this->requireSingleShopLifecycle();
+
         return parent::install()
             && $this->installDb()
             && JetOrderState::install()
@@ -295,7 +299,11 @@ class Creditjet extends PaymentModule
             && Configuration::updateValue(
                 'JET_MINPRICE',
                 self::JET_MINPRICE
-            );
+            )
+            && Configuration::updateValue('JET_CART_SHOW', 1)
+            && Configuration::updateValue('JET_CARD_IN', 1)
+            && Configuration::updateValue('JET_VNOSKA', 1)
+            && Configuration::updateValue('JET_STATUS_IN', 1);
     }
 
     public function addCheckboxCurrencyRestrictionsForModule(array $shops = []): bool
@@ -340,6 +348,8 @@ class Creditjet extends PaymentModule
      */
     public function uninstall(): bool
     {
+        $this->requireSingleShopLifecycle();
+
         return $this->uninstallDb()
             && Configuration::deleteByName('CREDITJET_NAME')
             && Configuration::deleteByName('PS_OS_CREDITJET')
@@ -358,6 +368,16 @@ class Creditjet extends PaymentModule
             && Configuration::deleteByName('JET_MINPRICE')
             && Configuration::deleteByName('JET_EUR')
             && parent::uninstall();
+    }
+
+    private function requireSingleShopLifecycle(): void
+    {
+        $shopId = (int) ($this->context->shop->id ?? 0);
+        $employee = $this->context->employee ?? null;
+        if (!JetAdminShopScope::allows($shopId) || ($employee && !$employee->hasAuthOnShop($shopId))) {
+            // ModuleManager dispatches the native tab-uninstall event even when uninstall() returns false.
+            throw new PrestaShopException('Инсталирането и деинсталирането на модула изискват инсталация с един достъпен магазин.');
+        }
     }
 
     /**

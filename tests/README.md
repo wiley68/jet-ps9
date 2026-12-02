@@ -204,3 +204,14 @@ The F03 cache regression uses the real module asset hook and PrestaShop's native
 ```sh
 php tests/checkout-ccc.php /path/to/extracted/prestashop-9.2.1
 ```
+
+## PS9-ALIGN-03 Back Office tabs and security
+
+Use the public PrestaShop 9.2.1 release extracted into a temporary directory. The test loads the bundled Symfony and Twig dependencies and uses synthetic shop, catalog, configuration and employee fixtures.
+
+```sh
+php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1
+php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1 /path/to/extracted/creditjet
+```
+
+The optional second path runs the Back Office tests from a clean module extraction and loads the package's production Composer autoloader. Run `php -n tests/product-submission-diagnostics.php` for the Product rounding and diagnostic coverage. See [the ALIGN-03 report](PS9-ALIGN-03.md) for the pinned reference mapping and owner acceptance checks.

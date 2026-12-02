@@ -1,0 +1,70 @@
+{% if filterForm %}
+    {% form_theme filterForm '@PrestaShop/Admin/TwigTemplateForm/prestashop_ui_kit.html.twig' %}
+    {{ form_start(filterForm) }}
+    <h3 class="jet_panel_heading">Форма за въвеждане на лихвени филтри</h3>
+    {{ form_errors(filterForm) }}
+    <div class="jet_filter_fields">
+        {% for field in filterForm|filter(field => field.vars.name != '_token') %}
+            <div class="jet_filter_field">
+                {{ form_label(field) }}
+                {% if field.vars.name == 'jet_product_price' %}
+                    {{ form_widget(field, {type: 'number'}) }}
+                {% elseif field.vars.name in ['jet_product_start', 'jet_product_end'] %}
+                    {{ form_widget(field, {type: 'date'}) }}
+                {% else %}
+                    {{ form_widget(field) }}
+                {% endif %}
+                {{ form_errors(field) }}
+            </div>
+        {% endfor %}
+    </div>
+    <div class="jet_panel_footer">
+        {% if editId %}
+            <a class="jet_button" href="{{ path('credit_jet_configuration_form', {tab: 'filters'}) }}">Отказ</a>
+        {% endif %}
+        <button type="submit" class="jet_button jet_button_primary">{{ editId ? 'Запиши промените' : 'Добави филтъра' }}</button>
+    </div>
+    {{ form_end(filterForm) }}
+{% endif %}
+
+<h3 class="jet_panel_heading">Съществуващи филтри</h3>
+<div class="table-responsive">
+    <table class="jet_filter_table">
+        <thead>
+            <tr>
+                <th scope="col">Продуктов ID номер</th>
+                <th scope="col">Процент оскъпяване</th>
+                <th scope="col">Месечни вноски</th>
+                <th scope="col">Цена на продуктa</th>
+                <th scope="col">Начало</th>
+                <th scope="col">Край</th>
+                <th scope="col"></th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for row in filters %}
+            <tr>
+                <td><span>{{ row.jet_product_id }}</span></td>
+                <td><span>{{ row.jet_product_percent == -1 ? 'Не показвай бутона' : row.jet_product_percent }}</span></td>
+                <td><span>{{ row.jet_product_meseci }}</span></td>
+                <td><span>{{ row.jet_product_price }}</span></td>
+                <td><span>{{ row.jet_product_start }}</span></td>
+                <td><span>{{ row.jet_product_end }}</span></td>
+                <td class="jet_filter_actions">
+                    {% if canUpdate %}
+                        <a class="jet_button" href="{{ path('creditjet_admin_edit_schema', {id: row.id}) }}">Редактирай</a>
+                    {% endif %}
+                    {% if canDelete %}
+                        <form method="post" action="{{ path('creditjet_admin_delete_schema', {id: row.id}) }}">
+                            <input type="hidden" name="_token" value="{{ row.delete_token }}">
+                            <button type="submit" class="jet_button" title="Изтрий филтъра.">
+                                <i class="material-icons" aria-hidden="true">delete</i> Изтрий
+                            </button>
+                        </form>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>

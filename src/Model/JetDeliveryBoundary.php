@@ -37,7 +37,7 @@ class JetDeliveryBoundary
         return ['bank' => $bank, 'merchant' => $merchant, 'customer' => $customer, 'merchant_id' => $merchantId];
     }
 
-    private static function bankRecipients($configured): array
+    public static function bankRecipients($configured): array
     {
         if (!is_string($configured) || preg_match('/[\r\n]/', $configured)) {
             throw new DomainException('invalid_bank_configuration');

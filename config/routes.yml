@@ -6,19 +6,36 @@ credit_jet_configuration_form:
     _legacy_controller: AdminCreditJetConfiguration
     _legacy_link: AdminCreditJetConfiguration
 
-
 creditjet_admin_create_schema:
   path: /creditjet/schema/create
   methods: [POST]
   defaults:
-    _controller: prestashop.module.creditjet.controller.create_schema::create
-    _legacy_controller: AdminCreditJetCreateSchema
-    _legacy_link: AdminCreditJetCreateSchema
+    _controller: prestashop.module.creditjet.controller.credit_jet_configuration::create
+    _legacy_controller: AdminCreditJetConfiguration
+
+creditjet_admin_edit_schema:
+  path: /creditjet/schema/{id}/edit
+  methods: [GET]
+  requirements:
+    id: '[1-9][0-9]{0,9}'
+  defaults:
+    _controller: prestashop.module.creditjet.controller.credit_jet_configuration::edit
+    _legacy_controller: AdminCreditJetConfiguration
+
+creditjet_admin_update_schema:
+  path: /creditjet/schema/{id}/update
+  methods: [POST]
+  requirements:
+    id: '[1-9][0-9]{0,9}'
+  defaults:
+    _controller: prestashop.module.creditjet.controller.credit_jet_configuration::update
+    _legacy_controller: AdminCreditJetConfiguration
 
 creditjet_admin_delete_schema:
-  path: /creditjet/schema/delete
+  path: /creditjet/schema/{id}/delete
   methods: [POST]
+  requirements:
+    id: '[1-9][0-9]{0,9}'
   defaults:
-    _controller: prestashop.module.creditjet.controller.delete_schema::delete
-    _legacy_controller: AdminCreditJetDeleteSchema
-    _legacy_link: AdminCreditJetDeleteSchema
+    _controller: prestashop.module.creditjet.controller.credit_jet_configuration::delete
+    _legacy_controller: AdminCreditJetConfiguration

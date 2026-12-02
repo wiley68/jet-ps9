@@ -1,0 +1,233 @@
+@font-face {
+    font-family: 'Exo 2';
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url('../fonts/exo-2/Exo2-Variable.ttf') format('truetype');
+}
+
+.jet_container {
+    font: 500 14px 'Exo 2', sans-serif;
+    color: #1d2327;
+}
+
+.jet_container :is(input, select, button, label) {
+    font: inherit;
+}
+
+.jet_page_header {
+    position: sticky;
+    top: 4rem;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 52px;
+    padding: 12px 15px;
+    margin-bottom: 15px;
+    border: 1px solid #d4d4d4;
+    background: #f0f0f1;
+    box-shadow: 0 2px 34px rgba(39, 52, 125, .1);
+}
+
+.jet_page_header h2 {
+    margin: 0;
+    font: 600 22px 'Exo 2', sans-serif;
+}
+
+.jet_tab_list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+    border: 1px solid #dcdcdc;
+    border-bottom: 0;
+    border-radius: 2px 2px 0 0;
+    background: #f5f5f5;
+}
+
+.jet_container .jet_button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 10px;
+    border: 1px solid #2271b1;
+    border-radius: 3px;
+    background: #f6f7f7;
+    color: #2271b1;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.jet_container .jet_button:hover {
+    background: #f0f0f1;
+    color: #135e96;
+}
+
+.jet_container .jet_button_primary,
+.jet_container .jet_tab_btn.is-active {
+    background: #2271b1;
+    color: #fff;
+}
+
+.jet_container .jet_button_primary:hover,
+.jet_container .jet_tab_btn.is-active:hover {
+    background: #135e96;
+    color: #fff;
+}
+
+.jet_tab_panel {
+    min-width: 0;
+    border: 1px solid #dcdcdc;
+    background: #fff;
+}
+
+.jet_form_group {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 30px;
+    align-items: center;
+    padding: 15px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.jet_form_group:last-of-type {
+    border-bottom: 0;
+}
+
+.jet_form_group > label {
+    margin: 0;
+    text-align: right;
+}
+
+.jet_control small,
+.jet_control .form-text {
+    display: block;
+    font-size: 12px;
+}
+
+.jet_container .jet_switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.jet_switch:disabled {
+    cursor: default;
+}
+
+.jet_switch_track {
+    position: relative;
+    width: 48px;
+    height: 26px;
+    border-radius: 13px;
+    background: #c3c4c7;
+}
+
+.jet_switch_track span {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+}
+
+.jet_switch.is-on .jet_switch_track {
+    background: #2271b1;
+}
+
+.jet_switch.is-on .jet_switch_track span {
+    transform: translateX(22px);
+}
+
+.jet_container :is(.jet_button, .jet_switch):focus-visible {
+    outline: 2px solid #2271b1;
+    outline-offset: 2px;
+}
+
+.jet_panel_heading,
+.jet_panel_footer {
+    margin: 0;
+    padding: 12px 15px;
+    background: #f5f5f5;
+    color: #4c4d5a;
+}
+
+.jet_panel_heading {
+    border-bottom: 1px solid #dcdcdc;
+    font: 500 18px 'Exo 2', sans-serif;
+}
+
+.jet_panel_footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    border-block: 1px solid #dcdcdc;
+}
+
+.jet_filter_fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(137px, 1fr));
+    gap: 10px;
+    padding: 10px 5px;
+}
+
+.jet_filter_field {
+    display: flex;
+    flex-direction: column;
+}
+
+.jet_filter_field label {
+    flex-grow: 1;
+    min-height: 100px;
+}
+
+.jet_filter_table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 8px 6px;
+}
+
+.jet_filter_table td > span {
+    display: block;
+    padding: 5px;
+    border: 1px solid #d4d4d4;
+    border-radius: 4px;
+    background: #e5e5e5;
+    overflow-wrap: anywhere;
+}
+
+.jet_filter_actions {
+    white-space: nowrap;
+}
+
+.jet_filter_actions form {
+    display: inline-block;
+}
+
+.jet_filter_actions .material-icons {
+    font-size: 1rem;
+}
+
+@media (max-width: 650px) {
+    .jet_form_group {
+        grid-template-columns: 1fr;
+        gap: 6px;
+    }
+
+    .jet_form_group > label {
+        text-align: left;
+    }
+}

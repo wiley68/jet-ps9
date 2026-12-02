@@ -383,6 +383,7 @@ class Db
     public const INSERT_IGNORE = 2;
     public static array $inserts = [];
     public static array $promotions = [];
+    public static array $shops = [1];
     public static array $attributeNames = [];
     public static array $promotionRequests = [];
     public static array $submissions = [];
@@ -446,6 +447,9 @@ class Db
 
     public function executeS(string $sql, bool $array = true, bool $cache = true): array
     {
+        if ($sql === 'SELECT `id_shop` FROM `fixture_shop` WHERE `deleted` = 0 LIMIT 2') {
+            return array_map(static fn (int $id) => ['id_shop' => $id], array_slice(self::$shops, 0, 2));
+        }
         if (preg_match('/FROM `fixture_order_carrier` WHERE `id_order` = (\d+)/', $sql, $matches)) {
             return array_values(array_filter(FixtureLifecycle::$orderCarriers,
                 static fn (array $row): bool => $row['id_order'] === (int) $matches[1]));

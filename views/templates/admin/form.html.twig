@@ -1,165 +1,89 @@
 {% extends '@PrestaShop/Admin/layout.html.twig' %}
 
-{% form_theme creditJetConfigurationForm '@PrestaShop/Admin/TwigTemplateForm/prestashop_ui_kit.html.twig' %}
+{% block extra_stylesheets %}
+    {{ parent() }}
+    <link rel="stylesheet" href="{{ constant('__PS_BASE_URI__') }}modules/creditjet/views/css/creditjetAdmin.css?v={{ cssVersion }}">
+{% endblock %}
 
 {% block content %}
-{{ form_start(creditJetConfigurationForm) }}
-<div class="card">
-    <h3 class="card-header">
-        <i class="material-icons">settings</i> ПБ Лични Финанси
-    </h3>
-    <div class="card-body">
-        <div class="form-wrapper">
-            {{ form_widget(creditJetConfigurationForm) }}
-        </div>
+<div class="jet_container">
+    <div class="jet_page_header">
+        <h2>ПБ Лични Финанси - кредитен калкулатор</h2>
+        {% if settingsForm is defined and canUpdate %}
+            <button type="submit" class="jet_button jet_button_primary" form="creditjet-settings">Запиши промените</button>
+        {% endif %}
     </div>
-    <div class="card-footer">
-        <div class="d-flex justify-content-end">
-            <button class="btn btn-primary float-right" id="save-button">
-                Запиши
-            </button>
-        </div>
-    </div>
-</div>
-{{ form_end(creditJetConfigurationForm) }}
-<div class="card">
-    <h3 class="card-header">
-        <i class="material-icons">settings</i> Форма за въвеждане на лихвени филтри
-    </h3>
-    <div class="card-body">
-        <div class="form-wrapper">
-            <div class="form-group row">
-                <div class="col-sm-2">Продуктов ID номер. Идентификатора на даден продукт в системата на PrestaShop. Id
-                    #. Филтъра действа за всички продукти ако използвате глобалния символ *:</div>
-                <div class="col-sm-2">Избери процент оскъпяване. Избирате процента оскъпяване който да действа за
-                    филтъра. Ако изберете "Не показвай бутона", бутона няма да се показва в продуктовата страница.:
-                </div>
-                <div class="col-sm-2">За кои месечни вноски действа филтъра. За разделител между цифрите за месеци се
-                    използва подчертаващо тире.:</div>
-                <div class="col-sm-2">Цена на продукта над която да се задейства този филтър. Ако оставите празно
-                    филтъра ще действа за всяка цена.:</div>
-                <div class="col-sm-2">Начало за действие на филтъра. Датата от която започва да действа този филтър.:
-                </div>
-                <div class="col-sm-2">Край за действие на филтъра. Датата на която приклчва действието на филтъра.:
-                </div>
-            </div>
-            <div class="form-group row">
-                <div class="col-sm-2">
-                    <input type="text" id="jet_product_id" class="form-control" />
-                </div>
-                <div class="col-sm-2">
-                    <select id="jet_product_percent" class="form-control">
-                        <option value=-1.00>Не показвай бутона</option>
-                        <option value=0.00 selected>0.00%</option>
-                        <option value=0.80>0.80%</option>
-                        <option value=0.99>0.99%</option>
-                        <option value=1.00>1.00%</option>
-                        <option value=1.10>1.10%</option>
-                        <option value=1.20>1.20%</option>
-                        <option value=1.40>1.40%</option>
-                    </select>
-                </div>
-                <div class="col-sm-2">
-                    <input type="text" id="jet_product_meseci" class="form-control" />
-                </div>
-                <div class="col-sm-2">
-                    <input type="number" id="jet_product_price" class="form-control" value="0" />
-                </div>
-                <div class="col-sm-2">
-                    <input type="date" id="jet_product_start" class="form-control" />
-                </div>
-                <div class="col-sm-2">
-                    <input type="date" id="jet_product_end" class="form-control" />
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="card-footer">
-        <div class="d-flex justify-content-end">
-            <button type="button" class="btn btn-secondary float-right" onclick="create_creditjet_schema();"><i
-                    class="process-icon-save"></i> Добави</button>
-        </div>
-    </div>
-</div>
-<div class="card">
-    <h3 class="card-header">
-        <i class="material-icons">settings</i> Съществуващи филтри
-    </h3>
-    <div class="card-body">
-        <div class="form-wrapper">
-            <div class="form-group row">
-                <div class="col-sm-1">Продукт ID</div>
-                <div class="col-sm-2">Процент оскъпяване</div>
-                <div class="col-sm-2">Месечни вноски</div>
-                <div class="col-sm-2">Цена на продуктa</div>
-                <div class="col-sm-2">Начало</div>
-                <div class="col-sm-2">Край</div>
-                <div class="col-sm-1"></div>
-            </div>
-            {% if creditjet_schemes is not empty %}
-            {% for scheme in creditjet_schemes %}
-            <div class="form-group row">
-                <div class="col-sm-1"><input type="text" disabled class="form-control"
-                        value="{{ scheme['jet_product_id'] }}" /></div>
-                {% if scheme['jet_product_percent'] == -1 %}
-                <div class="col-sm-2"><input type="text" disabled class="form-control" value="Не показвай бутона" />
-                </div>
-                {% else %}
-                <div class="col-sm-2"><input type="text" disabled class="form-control"
-                        value="{{ scheme['jet_product_percent'] }}" /></div>
-                {% endif %}
-                <div class="col-sm-2"><input type="text" disabled class="form-control"
-                        value="{{ scheme['jet_product_meseci'] }}" /></div>
-                <div class="col-sm-2"><input type="text" disabled class="form-control"
-                        value="{{ scheme['jet_product_price'] }}" /></div>
-                <div class="col-sm-2"><input type="text" disabled class="form-control"
-                        value="{{ scheme['jet_product_start'] }}" /></div>
-                <div class="col-sm-2"><input type="text" disabled class="form-control"
-                        value="{{ scheme['jet_product_end'] }}" /></div>
-                <div class="col-sm-1">
-                    <button type="button" class="btn btn-danger"
-                        onclick="delete_creditjet_schema('{{ scheme.jet_product_id }}');"><i
-                            class="process-icon-delete"></i> Изтрий</button>
-                </div>
-            </div>
+
+    {% if restriction is defined %}
+        <div class="alert alert-warning" role="alert">{{ restriction }}</div>
+    {% else %}
+        <nav class="jet_tab_list" role="tablist" aria-label="Навигация в настройките">
+            {% for id, label in tabs %}
+                <a class="jet_button jet_tab_btn{{ id == activeTab ? ' is-active' }}" id="creditjet-tab-{{ id }}"
+                   href="{{ path('credit_jet_configuration_form', {tab: id}) }}"
+                   role="tab" aria-selected="{{ id == activeTab ? 'true' : 'false' }}"
+                   {% if id == activeTab %}aria-controls="creditjet-tab-panel"{% endif %}>{{ label }}</a>
             {% endfor %}
+        </nav>
+
+        <div id="creditjet-tab-panel" class="jet_tab_panel" role="tabpanel" aria-labelledby="creditjet-tab-{{ activeTab }}">
+            {% if settingsForm is defined %}
+                {% form_theme settingsForm '@PrestaShop/Admin/TwigTemplateForm/prestashop_ui_kit.html.twig' %}
+                {{ form_start(settingsForm, {attr: {id: 'creditjet-settings'}}) }}
+                {{ form_errors(settingsForm) }}
+                {% for field in settingsForm|filter(field => field.vars.name != '_token') %}
+                    {% set isSwitch = activeTab == 'management' %}
+                    <div class="jet_form_group">
+                        {% if isSwitch %}
+                            <label for="{{ field.vars.id }}_switch">{{ field.vars.label }}</label>
+                        {% else %}
+                            {{ form_label(field) }}
+                        {% endif %}
+                        <div class="jet_control">
+                            {% if isSwitch %}
+                                {% set on = field.vars.value == '1' %}
+                                {% set statusSwitch = field.vars.name == 'jet_status_in' %}
+                                {% set labelOn = statusSwitch ? 'Включен' : 'Да' %}
+                                {% set labelOff = statusSwitch ? 'Изключен' : 'Не' %}
+                                {{ form_widget(field) }}
+                                <button type="button" class="jet_switch{{ on ? ' is-on' }}"
+                                        id="{{ field.vars.id }}_switch" role="switch"
+                                        aria-checked="{{ on ? 'true' : 'false' }}" aria-label="{{ field.vars.label }}"
+                                        aria-describedby="{{ field.vars.id }}_help"
+                                        data-jet-toggle-for="{{ field.vars.id }}"
+                                        data-jet-label-on="{{ labelOn }}" data-jet-label-off="{{ labelOff }}"
+                                        {{ canUpdate ? '' : 'disabled' }}>
+                                    <span class="jet_switch_track" aria-hidden="true"><span></span></span>
+                                    <span class="jet_switch_state">{{ on ? labelOn : labelOff }}</span>
+                                </button>
+                                {{ form_help(field) }}
+                            {% else %}
+                                {{ form_widget(field) }}
+                            {% endif %}
+                            {{ form_errors(field) }}
+                        </div>
+                    </div>
+                    {% if field.vars.name == 'jet_purcent_card' %}
+                        <div class="jet_form_group">
+                            <label for="creditjet-next-reference">№ Поръчка</label>
+                            <div class="jet_control">
+                                <input type="text" class="form-control" id="creditjet-next-reference"
+                                       value="{{ nextReference }}" aria-describedby="creditjet-reference-help" readonly>
+                                <small id="creditjet-reference-help">Номер на текущата поръчка за лизинг</small>
+                            </div>
+                        </div>
+                    {% endif %}
+                {% endfor %}
+                {{ form_end(settingsForm) }}
+            {% else %}
+                {% include '@Modules/creditjet/views/templates/admin/filters.html.twig' %}
             {% endif %}
         </div>
-    </div>
+    {% endif %}
 </div>
 {% endblock %}
 
 {% block javascripts %}
-{{ parent() }}
-<div id="creditjet-js-config" data-empty-fields="{{ " All fields are required"|trans([], "Modules.Creditjet.Admin"
-    )|e('html_attr') }}" data-delete-success="{{ " Credit scheme deleted
-    successfully"|trans([], "Modules.Creditjet.Admin" )|e('html_attr') }}" data-ajax-error="{{ " AJAX
-    error"|trans([], "Modules.Creditjet.Admin" )|e('html_attr') }}" data-create-success="{{ " Credit scheme created
-    successfully"|trans([], "Modules.Creditjet.Admin" )|e('html_attr') }}" data-create-error="{{ " Failed to create
-    credit scheme"|trans([], "Modules.Creditjet.Admin" )|e('html_attr') }}" data-delete-error="{{ " Failed to delete
-    credit scheme"|trans([], "Modules.Creditjet.Admin" )|e('html_attr') }}"
-    data-create-schema-url="{{ link_to_create_schema_creditjet|e('html_attr') }}"
-    data-delete-schema-url="{{ link_to_delete_schema_creditjet|e('html_attr') }}" hidden></div>
-<script>
-    (function () {
-        var configNode = document.getElementById('creditjet-js-config');
-        if (!configNode) {
-            return;
-        }
-
-        window.creditjetTranslations = {
-            emptyFields: configNode.dataset.emptyFields || '',
-            deleteSuccess: configNode.dataset.deleteSuccess || '',
-            ajaxError: configNode.dataset.ajaxError || '',
-            createSuccess: configNode.dataset.createSuccess || '',
-            createError: configNode.dataset.createError || '',
-            deleteError: configNode.dataset.deleteError || ''
-        };
-
-        window.creditjetCreateSchemaUrl = configNode.dataset.createSchemaUrl || '';
-        window.creditjetDeleteSchemaUrl = configNode.dataset.deleteSchemaUrl || '';
-    })();
-</script>
-
-<script src="{{ constant('__PS_BASE_URI__') }}modules/creditjet/views/js/creditjetForms.js?v={{ js_version }}"></script>
+    {{ parent() }}
+    <script defer src="{{ constant('__PS_BASE_URI__') }}modules/creditjet/views/js/creditjetForms.js?v={{ jsVersion }}"></script>
 {% endblock %}

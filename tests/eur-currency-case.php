@@ -153,7 +153,7 @@ register_shutdown_function(static function () use (&$rendered, $context, $contro
     ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), "\n";
 });
 
-if (in_array($operation, ['lifecycle-probe', 'foreign-confirmation', 'counter-installation', 'r3-controller-resume'], true)) {
+if (in_array($operation, ['lifecycle-probe', 'foreign-confirmation', 'counter-installation', 'admin-install-scope', 'r3-controller-resume'], true)) {
     require __DIR__ . '/submission-probe.php';
     return;
 }
@@ -172,6 +172,22 @@ if ($operation === 'install-financial-defaults') {
         throw new LogicException('Module installation failed in the fixture.');
     }
     $rendered = array_intersect_key(Configuration::$settings, array_flip($keys));
+    return;
+}
+
+if ($operation === 'install-management-defaults') {
+    $keys = array_flip(['JET_STATUS_IN', 'JET_CART_SHOW', 'JET_CARD_IN', 'JET_VNOSKA']);
+    Configuration::$settings = array_diff_key(Configuration::$settings, $keys);
+    $module->install() || throw new LogicException('Fresh installation failed in the fixture.');
+    $fresh = array_intersect_key(Configuration::$settings, $keys);
+
+    foreach (array_keys($keys) as $key) {
+        Configuration::updateValue($key, 0);
+    }
+    $module->uninstall() || throw new LogicException('Uninstall failed in the fixture.');
+    $afterUninstall = array_intersect_key(Configuration::$settings, $keys);
+    $module->install() || throw new LogicException('Reinstallation failed in the fixture.');
+    $rendered = [$fresh, $afterUninstall, array_intersect_key(Configuration::$settings, $keys)];
     return;
 }
 
