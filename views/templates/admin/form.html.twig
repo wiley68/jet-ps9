@@ -1,5 +1,17 @@
 {% extends '@PrestaShop/Admin/layout.html.twig' %}
 
+{% block session_alert %}
+    {{ parent() }}
+    {% if showOpcWarning %}
+        <div class="alert alert-warning d-print-none" role="alert">
+            <div class="alert-text">
+                <p><strong>Информация за съвместимостта</strong></p>
+                <p>Модулът на ПБ Лични Финанси не поддържа One Page Checkout. При използването му методите за плащане чрез ПБ Лични Финанси няма да се показват в страницата за завършване на поръчката. Финансирането от продуктовата страница и количката остава достъпно.</p>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}
+
 {% block extra_stylesheets %}
     {{ parent() }}
     <link rel="stylesheet" href="{{ constant('__PS_BASE_URI__') }}modules/creditjet/views/css/creditjetAdmin.css?v={{ cssVersion }}">

@@ -108,7 +108,7 @@ $files = new FilesystemLoader($release . '/vendor/symfony/twig-bridge/Resources/
 $files->addPath($moduleParent, 'Modules');
 $files->addPath($release . '/src/PrestaShopBundle/Resources/views', 'PrestaShop');
 $twig = new Environment(new ChainLoader([new ArrayLoader([
-    '@PrestaShop/Admin/layout.html.twig' => '{% block extra_stylesheets %}{% endblock %}{% block content %}{% endblock %}{% block javascripts %}{% endblock %}',
+    '@PrestaShop/Admin/layout.html.twig' => '{% block extra_stylesheets %}{% endblock %}{% block session_alert %}{% endblock %}{% block content %}{% endblock %}{% block javascripts %}{% endblock %}',
 ]), $files]), ['strict_variables' => true]);
 $twig->addGlobal('multistore_field_prefix', 'multistore_');
 $twig->addGlobal('disabling_switch_prefix', 'disabling_switch_');
@@ -317,6 +317,39 @@ expect($filterPage->query('//input[@type="date"]')->length === 2 && $filterPage-
     'Filter widgets do not match the reference.');
 expect($filterPage->query('//select/option[@value="0.00"][@selected]')->length === 1, 'Default filter rate is not zero.');
 echo "PASS native Symfony forms, Twig widgets and all four pinned tab labels and field groups.\n";
+
+$opcTitle = 'Информация за съвместимостта';
+$opcMessage = 'Модулът на ПБ Лични Финанси не поддържа One Page Checkout. При използването му методите за плащане чрез ПБ Лични Финанси няма да се показват в страницата за завършване на поръчката. Финансирането от продуктовата страница и количката остава достъпно.';
+$opcNotice = '//*[@role="alert" and contains(concat(" ", normalize-space(@class), " "), " alert-warning ")]//p';
+foreach ([$managementUrl, $functionalUrl, $visualUrl, $filterUrl] as $tabUrl) {
+    expect(texts(pageDom(requestPage($tabUrl)), $opcNotice) === [], 'Absent OPC produced a warning.');
+}
+define('_PS_VERSION_', '9.2.1');
+require $release . '/modules/ps_onepagecheckout/ps_onepagecheckout.php';
+Module::$opc = (new ReflectionClass(Ps_Onepagecheckout::class))->newInstanceWithoutConstructor();
+$opcConfiguration = Ps_Onepagecheckout::CONFIG_ONE_PAGE_CHECKOUT_ENABLED;
+Configuration::$settings[$opcConfiguration] = '1';
+expect(texts(pageDom(requestPage($managementUrl)), $opcNotice) === [], 'Disabled OPC produced a warning.');
+Module::$opcEnabled = true;
+Configuration::$settings[$opcConfiguration] = '0';
+expect(texts(pageDom(requestPage($managementUrl)), $opcNotice) === [], 'Off checkout setting produced a warning.');
+Configuration::$settings[$opcConfiguration] = '1';
+foreach ([$managementUrl, $functionalUrl, $visualUrl, $filterUrl] as $tabUrl) {
+    $response = requestPage($tabUrl);
+    expect($response->getStatusCode() === 200 && texts(pageDom($response), $opcNotice) === [$opcTitle, $opcMessage],
+        "Expected one OPC warning on $tabUrl.");
+}
+$managementForm = pageDom(requestPage($managementUrl));
+$managementData = array_map('strval', array_change_key_case($installedManagement))
+    + ['_token' => formToken($managementForm, 'creditjet_management')];
+assertRedirect(requestPage($managementUrl, 'POST', ['creditjet_management' => $managementData]), $managementUrl);
+expect(texts(pageDom(requestPage($managementUrl)), $opcNotice) === [$opcTitle, $opcMessage],
+    'OPC warning disappeared after saving Management.');
+$session->getFlashBag()->get('success');
+Module::$opcEnabled = false;
+Module::$opc = null;
+unset(Configuration::$settings[$opcConfiguration]);
+echo "PASS native OPC availability, the shared warning on all four tabs, and nonblocking configuration save.\n";
 
 $before = Configuration::$settings;
 $managementOff = array_fill_keys(array_keys($managementOn), '0');

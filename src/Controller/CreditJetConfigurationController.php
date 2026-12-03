@@ -283,6 +283,7 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
     private function page(string $tab, array $data, int $status): Response
     {
         $assets = _PS_MODULE_DIR_ . 'creditjet/views/';
+        $opc = Module::isEnabled('ps_onepagecheckout') ? Module::getInstanceByName('ps_onepagecheckout') : null;
         $response = new Response('', $status);
         $response->headers->set('Cache-Control', 'private, no-store');
 
@@ -290,6 +291,7 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
             'tabs' => self::TABS,
             'activeTab' => $tab,
             'layoutTitle' => 'ПБ Лични Финанси - кредитен калкулатор',
+            'showOpcWarning' => $opc instanceof \Ps_Onepagecheckout && $opc->isOnePageCheckoutEnabled(),
             'cssVersion' => filemtime($assets . 'css/creditjetAdmin.css'),
             'jsVersion' => filemtime($assets . 'js/creditjetForms.js'),
         ], $response);

@@ -27,6 +27,7 @@ use PrestaShop\Module\CreditJet\Model\JetNativeConfirmation;
 use PrestaShop\Module\CreditJet\Model\JetOrderState;
 use PrestaShop\Module\CreditJet\Model\JetSubmissionLifecycle;
 use PrestaShop\Module\CreditJet\Model\JetSubmissionStore;
+use PrestaShop\Module\PsOnePageCheckout\Checkout\OnePageCheckoutProcess;
 use PrestaShop\PrestaShop\Adapter\SymfonyContainer;
 use PrestaShop\PrestaShop\Core\Payment\PaymentOption;
 
@@ -687,7 +688,7 @@ class Creditjet extends PaymentModule
     public function hookPaymentOptions($params)
     {
         $cart = $params['cart'] ?? null;
-        if (self::getEurCartCurrencyId($this->context, $cart) === null) {
+        if ($this->isOnePageCheckoutRequest() || self::getEurCartCurrencyId($this->context, $cart) === null) {
             return [];
         }
 
@@ -729,5 +730,24 @@ class Creditjet extends PaymentModule
         }
 
         return $payment_options;
+    }
+
+    private function isOnePageCheckoutRequest(): bool
+    {
+        $controller = $this->context->controller ?? null;
+        if ($controller instanceof Ps_OnepagecheckoutAbstractOpcJsonFrontController) {
+            return true;
+        }
+
+        if (!$controller instanceof OrderController || !class_exists(OnePageCheckoutProcess::class, false)) {
+            return false;
+        }
+
+        try {
+            return $controller->getCheckoutProcess() instanceof OnePageCheckoutProcess;
+        } catch (TypeError) {
+            // Before OrderController bootstraps there may be no checkout process to inspect.
+            return false;
+        }
     }
 }

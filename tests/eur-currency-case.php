@@ -196,6 +196,10 @@ if ($operation === 'install-settings-defaults') {
 }
 
 if ($operation === 'render') {
+    if (isset($case['opcCheckout'])) {
+        require __DIR__ . '/opc-platform-fixture.php';
+        $context->controller = fixtureOpcController($case['opcCheckout']['release'], $case['opcCheckout']['flow']);
+    }
     $params = ['product' => (object) ['id' => 201, 'id_product_attribute' => 701], 'cart' => $context->cart];
     $result = match ($page) {
         'product' => $module->hookDisplayProductAdditionalInfo($params),

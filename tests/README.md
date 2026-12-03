@@ -257,3 +257,14 @@ Open the `*-front-individual.html`, `*-front-ccc.html` and `woo-*-front.html` fi
 The same browser fixtures exercise automatic and manual Product/Cart down-payment refresh, stale responses, required Address, and active Checkout loaders in Regular and Card. The Checkout fixture blocks form network requests and records the browser's native form data. The separate `checkout-submission.cjs` regression passes the single authorized POST to the offline validation controller and checks cleanup after abort or completion without navigation.
 
 Run `checkout-ccc.php` with the extracted module directory as the second argument to verify packaged JS and CSS. The test seeds stale bundles at the existing asset paths and checks the updated bundles after a native cache version change. Use the approved clean installation and native cache refresh when accepting the ZIP.
+
+## PS9-ALIGN-09-F01 One Page Checkout restriction
+
+Use the extracted PrestaShop 9.2.1 release that includes `ps_onepagecheckout` 0.6.7.
+
+```sh
+php tests/opc-restriction.php /path/to/extracted/prestashop-9.2.1
+php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1
+```
+
+The storefront fixture exercises JET's payment hook against the native checkout process resolver, process classes and OPC payment-list controller with synthetic shop data. The Back Office fixture uses OPC's availability method and checks the warning on every tab, including after a settings save. See the [ALIGN-09 acceptance report](PS9-ALIGN-09.md) for the scope of the restriction and the owner runtime checklist.

@@ -32,6 +32,20 @@ class Module
     public static bool $configure = true;
     public static bool $view = true;
     public static int $id = 31;
+    public static bool $opcEnabled = false;
+    public static ?Module $opc = null;
+
+    public static function isEnabled(string $name): bool
+    {
+        expect($name === 'ps_onepagecheckout', 'Unexpected module availability check.');
+        return self::$opcEnabled;
+    }
+
+    public static function getInstanceByName(string $name): Module|false
+    {
+        expect($name === 'ps_onepagecheckout' && self::$opcEnabled, 'Inactive OPC was loaded.');
+        return self::$opc ?? false;
+    }
 
     public static function getModuleIdByName(string $name): int
     {
