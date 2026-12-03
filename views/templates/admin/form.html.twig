@@ -10,12 +10,30 @@
             </div>
         </div>
     {% endif %}
+    {% if errors|default([]) %}
+        <div class="alert alert-danger" role="alert" id="creditjet-errors">
+            <div class="alert-text">
+                <ul>
+                    {% for error in errors %}
+                        <li id="{{ error.id }}">
+                            {% if error.target %}
+                                <a href="#{{ error.target }}" data-jet-error-tab="{{ error.tab }}">{{ tabs[error.tab] }} — {{ error.label }}</a>
+                            {% elseif error.tab %}
+                                <strong>{{ tabs[error.tab] }}</strong>
+                            {% endif %}
+                            {{ error.messages|join(' ') }}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
 {% endblock %}
 
 {% block extra_stylesheets %}
     {{ parent() }}
     <link rel="stylesheet" href="{{ constant('__PS_BASE_URI__') }}modules/creditjet/views/css/creditjetAdmin.css?v={{ cssVersion }}">
-    {% if activeTab == 'visual' %}
+    {% if settingsForm is defined %}
         <link rel="stylesheet" href="{{ constant('__PS_BASE_URI__') }}modules/creditjet/css/creditjet_wide_button.css?v={{ buttonCssVersion }}">
     {% endif %}
 {% endblock %}
@@ -36,19 +54,20 @@
             {% for id, label in tabs %}
                 <a class="jet_button jet_tab_btn{{ id == activeTab ? ' is-active' }}" id="creditjet-tab-{{ id }}"
                    href="{{ path('credit_jet_configuration_form', {tab: id}) }}"
-                   role="tab" aria-selected="{{ id == activeTab ? 'true' : 'false' }}"
-                   {% if id == activeTab %}aria-controls="creditjet-tab-panel"{% endif %}>{{ label }}</a>
+                   data-jet-tab="{{ id }}" role="tab" aria-selected="{{ id == activeTab ? 'true' : 'false' }}"
+                   aria-controls="creditjet-panel-{{ id }}">{{ label }}{% if id in errorTabs %}<span class="jet_tab_error">Грешки</span>{% endif %}</a>
             {% endfor %}
         </nav>
 
-        <div id="creditjet-tab-panel" class="jet_tab_panel" role="tabpanel" aria-labelledby="creditjet-tab-{{ activeTab }}">
-            {% if settingsForm is defined %}
-                {% form_theme settingsForm '@PrestaShop/Admin/TwigTemplateForm/prestashop_ui_kit.html.twig' %}
-                {{ form_start(settingsForm, {attr: {id: 'creditjet-settings'}}) }}
-                {{ form_errors(settingsForm) }}
-                {% for field in settingsForm|filter(field => field.vars.name != '_token'
-                    and (activeTab != 'visual' or field.vars.name in ['jet_gap', 'jet_z1'])) %}
-                    {% set isSwitch = activeTab == 'management' %}
+        {% form_theme settingsForm '@PrestaShop/Admin/TwigTemplateForm/prestashop_ui_kit.html.twig' %}
+        {{ form_start(settingsForm, {attr: {id: 'creditjet-settings', novalidate: 'novalidate',
+            'data-jet-settings-pending': settingsPending ? '1' : '0'}}) }}
+        {% for id, fields in fieldGroups %}
+            <div id="creditjet-panel-{{ id }}" class="jet_tab_panel" role="tabpanel"
+                 aria-labelledby="creditjet-tab-{{ id }}"{{ id == activeTab ? '' : ' hidden' }}>
+                {% for name in fields|filter(name => id != 'visual' or name in ['jet_gap', 'jet_z1']) %}
+                    {% set field = settingsForm[name] %}
+                    {% set isSwitch = id == 'management' %}
                     <div class="jet_form_group">
                         {% if isSwitch %}
                             <label for="{{ field.vars.id }}_switch">{{ field.vars.label }}</label>
@@ -67,7 +86,6 @@
                             {% else %}
                                 {{ form_widget(field) }}
                             {% endif %}
-                            {{ form_errors(field) }}
                         </div>
                     </div>
                     {% if field.vars.name == 'jet_purcent_card' %}
@@ -81,13 +99,23 @@
                         </div>
                     {% endif %}
                 {% endfor %}
-                {% if activeTab == 'visual' %}
+                {% if id == 'visual' %}
                     {% include '@Modules/creditjet/views/templates/admin/visual.html.twig' %}
                 {% endif %}
-                {{ form_end(settingsForm) }}
-            {% else %}
-                {% include '@Modules/creditjet/views/templates/admin/filters.html.twig' %}
-            {% endif %}
+            </div>
+        {% endfor %}
+        {{ form_widget(settingsForm._token) }}
+        {{ form_end(settingsForm, {render_rest: false}) }}
+
+        {% if canUpdate %}
+            <form id="creditjet-reset-design" method="post" action="{{ path('creditjet_admin_reset_visual') }}">
+                <input type="hidden" name="_token" value="{{ resetToken }}">
+                <input type="hidden" name="jet_button_type" value="{{ settingsForm.jet_button_type.vars.value }}">
+            </form>
+        {% endif %}
+
+        <div id="creditjet-panel-filters" class="jet_tab_panel" role="tabpanel" aria-labelledby="creditjet-tab-filters"{{ activeTab == 'filters' ? '' : ' hidden' }}>
+            {% include '@Modules/creditjet/views/templates/admin/filters.html.twig' %}
         </div>
     {% endif %}
 </div>

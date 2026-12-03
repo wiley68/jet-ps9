@@ -64,6 +64,9 @@ class Configuration
 {
     public static array $settings = [];
     public static ?string $failAt = null;
+    public static bool $simulateCache = false;
+    private static ?array $cache = null;
+    public static array $writeAttempts = [];
 
     public static function configurationIsLoaded(): bool
     {
@@ -82,12 +85,23 @@ class Configuration
 
     public static function get(string $key): mixed
     {
-        return self::$settings[$key] ?? false;
+        $values = self::$simulateCache ? (self::$cache ??= self::$settings) : self::$settings;
+        return $values[$key] ?? false;
+    }
+
+    public static function resetStaticCache(): void
+    {
+        self::$cache = null;
     }
 
     public static function updateValue(string $key, mixed $value, bool $html, int $group, int $shop): bool
     {
         expect(!$html && $group === 0 && $shop === 0, 'Settings must use native single-store scope.');
+        expect(Db::$locked, 'A configuration write escaped the administrative lock.');
+        self::$writeAttempts[] = $key;
+        if (self::$simulateCache) {
+            self::$cache[$key] = $value;
+        }
         if ($key === self::$failAt) {
             return false;
         }
@@ -103,6 +117,7 @@ class Db
     public static int $floor = 0;
     public static bool $locked = false;
     public static bool $denyLocks = false;
+    public static array $transactionLog = [];
     private static int $nextId = 1;
     private ?array $transaction = null;
     private int $affected = 0;
@@ -166,6 +181,7 @@ class Db
     public function execute(string $sql, bool $cache): bool
     {
         expect(!$cache && self::$locked, 'Admin configuration transactions require the write lock.');
+        self::$transactionLog[] = $sql;
         if ($sql === 'START TRANSACTION') {
             $this->transaction = Configuration::$settings;
         } elseif ($sql === 'ROLLBACK') {

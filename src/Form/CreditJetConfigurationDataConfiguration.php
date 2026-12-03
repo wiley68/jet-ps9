@@ -22,13 +22,13 @@ final class CreditJetConfigurationDataConfiguration
     {
     }
 
-    public function getConfiguration(string $section): array
+    public function getConfiguration(): array
     {
         $values = [];
-        $design = $section === 'visual' ? JetButtonDesign::read($this->configuration->get(...)) : [];
-        foreach (CreditJetConfigurationType::FIELDS[$section] as $field) {
+        $design = JetButtonDesign::read($this->configuration->get(...));
+        foreach (array_merge(...array_values(CreditJetConfigurationType::FIELDS)) as $field) {
             $value = $design[$field] ?? (string) $this->configuration->get(strtoupper($field));
-            if ($section === 'management') {
+            if (in_array($field, CreditJetConfigurationType::FIELDS['management'], true)) {
                 $value = (int) $value === 1 ? '1' : '0';
             } elseif (in_array($field, ['jet_purcent', 'jet_purcent_card'], true) && preg_match('/\A[0-9]+(?:\.[0-9]{1,2})?\z/', $value)) {
                 $value = JetFinancialRules::format((float) $value);
@@ -53,15 +53,30 @@ final class CreditJetConfigurationDataConfiguration
             : '';
     }
 
-    public function updateConfiguration(string $section, array $data): array
+    public function validateConfiguration(array $data): array
     {
-        $errors = $this->errors($section, $data);
+        $fields = CreditJetConfigurationType::FIELDS;
+        $expected = array_merge(...array_values($fields));
+        if (array_diff($expected, array_keys($data)) || array_diff(array_keys($data), $expected)) {
+            return ['' => 'Невалидни полета в настройките.'];
+        }
+
+        $switches = array_intersect_key($data, array_flip($fields['management']));
+        return array_map(
+            static fn () => 'Изберете една от двете стойности.',
+            array_filter($switches, static fn ($value) => !in_array($value, ['0', '1'], true))
+        ) + $this->functionalErrors($data) + $this->visualErrors($data);
+    }
+
+    public function updateConfiguration(array $data): array
+    {
+        $errors = $this->validateConfiguration($data);
         if ($errors) {
             return $errors;
         }
 
-        if ($section === 'visual' && $data['jet_button_type'] === 'standard') {
-            $data = array_intersect_key($data, array_flip(['jet_gap', 'jet_z1', 'jet_button_type']));
+        if ($data['jet_button_type'] === 'standard') {
+            $data = array_diff_key($data, $this->customDesignDefaults());
         }
         $this->writeConfiguration($data);
 
@@ -70,7 +85,12 @@ final class CreditJetConfigurationDataConfiguration
 
     public function resetButtonDesign(): void
     {
-        $this->writeConfiguration(array_diff_key(JetButtonDesign::DEFAULTS, ['jet_button_type' => true]));
+        $this->writeConfiguration($this->customDesignDefaults());
+    }
+
+    private function customDesignDefaults(): array
+    {
+        return array_diff_key(JetButtonDesign::DEFAULTS, ['jet_button_type' => true]);
     }
 
     private function writeConfiguration(array $data): void
@@ -87,47 +107,41 @@ final class CreditJetConfigurationDataConfiguration
                     throw new RuntimeException('Configuration commit failed.');
                 }
             } catch (Throwable $error) {
-                $db->execute('ROLLBACK', false);
-                // Redirect after rollback so the legacy in-memory configuration is discarded.
+                try {
+                    $db->execute('ROLLBACK', false);
+                } finally {
+                    // Legacy Configuration caches its writes before the transaction commits.
+                    Configuration::resetStaticCache();
+                }
                 throw new RuntimeException('Could not write the configuration.', 0, $error);
             }
         });
     }
 
-    private function errors(string $section, array $data): array
+    private function visualErrors(array $data): array
     {
-        $fields = CreditJetConfigurationType::FIELDS[$section];
-        if (array_diff($fields, array_keys($data)) || array_diff(array_keys($data), $fields)) {
-            return ['' => 'Невалидни полета в настройките.'];
+        $errors = [];
+        if (!is_string($data['jet_gap']) || !preg_match('/\A[0-9]{1,10}\z/', $data['jet_gap'])
+            || (float) $data['jet_gap'] > 2147483647) {
+            $errors['jet_gap'] = 'Въведете цяло неотрицателно число.';
         }
+        if (!$this->isPlainText($data['jet_z1'])) {
+            $errors['jet_z1'] = 'Въведете текст на един ред без HTML.';
+        }
+        foreach (array_keys(JetButtonDesign::DEFAULTS) as $field) {
+            if (!JetButtonDesign::isValid($field, $data[$field])) {
+                $errors[$field] = match ($field) {
+                    'jet_btn_text', 'jet_btn_text_card' => 'Въведете текст на един ред без HTML.',
+                    'jet_btn_logo' => 'Изберете една от двете стойности.',
+                    default => 'Невалидна стойност.',
+                };
+            }
+        }
+        return $errors;
+    }
 
-        if ($section === 'management') {
-            return array_map(
-                static fn () => 'Изберете една от двете стойности.',
-                array_filter($data, static fn ($value) => !in_array($value, ['0', '1'], true))
-            );
-        }
-        if ($section === 'visual') {
-            $errors = [];
-            if (!is_string($data['jet_gap']) || !preg_match('/\A[0-9]{1,10}\z/', $data['jet_gap'])
-                || (float) $data['jet_gap'] > 2147483647) {
-                $errors['jet_gap'] = 'Въведете цяло неотрицателно число.';
-            }
-            if (!$this->isPlainText($data['jet_z1'])) {
-                $errors['jet_z1'] = 'Въведете текст на един ред без HTML.';
-            }
-            foreach (array_keys(JetButtonDesign::DEFAULTS) as $field) {
-                if (!JetButtonDesign::isValid($field, $data[$field])) {
-                    $errors[$field] = match ($field) {
-                        'jet_btn_text', 'jet_btn_text_card' => 'Въведете текст на един ред без HTML.',
-                        'jet_btn_logo' => 'Изберете една от двете стойности.',
-                        default => 'Невалидна стойност.',
-                    };
-                }
-            }
-            return $errors;
-        }
-
+    private function functionalErrors(array $data): array
+    {
         $errors = [];
         $recipients = [];
         try {

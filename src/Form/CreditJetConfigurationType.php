@@ -99,8 +99,7 @@ final class CreditJetConfigurationType extends AbstractType
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
-        $section = $options['section'];
-        $fields = self::FIELDS[$section];
+        $fields = array_merge(...array_values(self::FIELDS));
         $terms = array_map('strval', JetFinancialRules::allowedTerms(301));
         $choices = [
             'jet_vnoski_default' => array_combine(array_map(static fn (string $term) => $term . ' месеца', $terms), $terms),
@@ -116,7 +115,7 @@ final class CreditJetConfigurationType extends AbstractType
         foreach ($fields as $field) {
             [$label, $help] = self::TEXT[$field];
             $common = ['label' => $label, 'help' => $help, 'invalid_message' => 'Невалидна стойност.'];
-            if ($section === 'management' || $field === 'jet_btn_logo') {
+            if (in_array($field, self::FIELDS['management'], true) || $field === 'jet_btn_logo') {
                 $builder->add($field, HiddenType::class, $common + ['trim' => false]);
             } elseif (isset($choices[$field])) {
                 $builder->add($field, ChoiceType::class, $common + [
@@ -134,18 +133,15 @@ final class CreditJetConfigurationType extends AbstractType
             $submitted = $event->getData();
             if (!is_array($submitted) || array_diff($fields, array_keys($submitted))) {
                 $event->getForm()->addError(new FormError('Имате непопълнени данни!'));
-            } elseif (array_diff(array_keys($submitted), [...$fields, '_token'])) {
-                $event->getForm()->addError(new FormError('Невалидни полета в настройките.'));
             }
         });
     }
 
     public function configureOptions(OptionsResolver $resolver): void
     {
-        $resolver->setRequired('section');
-        $resolver->setAllowedValues('section', array_keys(self::FIELDS));
         $resolver->setDefaults([
             'translation_domain' => false,
+            'extra_fields_message' => 'Невалидни полета в настройките.',
             'csrf_message' => 'Невалиден или липсващ защитен код. Презаредете страницата.',
         ]);
     }

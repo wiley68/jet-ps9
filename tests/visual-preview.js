@@ -6,9 +6,76 @@
     const byId = (id) => document.getElementById(id);
     const fire = (element, type) => element.dispatchEvent(new Event(type, { bubbles: true }));
     const visible = (element) => getComputedStyle(element).display !== 'none';
+    const getField = (name) => byId('creditjet_settings_' + name);
+    const activeTab = () => document.querySelector('[data-jet-tab][aria-selected="true"]').dataset.jetTab;
+    const openTab = (name) => document.querySelector('[data-jet-tab="' + name + '"]').click();
+
+    const checkUnified = () => {
+        const form = byId('creditjet-settings');
+        const initialTab = activeTab();
+        const initialMerchant = getField('jet_id').value;
+        const initialFont = getField('jet_btn_font').value;
+        const initialStatus = getField('jet_status_in').value;
+        const save = document.querySelector('button[form="creditjet-settings"]');
+
+        openTab('management');
+        const managementTab = document.querySelector('[data-jet-tab="management"]');
+        managementTab.focus();
+        managementTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        assert(document.activeElement.dataset.jetTab === 'functional', 'Keyboard tab focus');
+        byId(getField('jet_status_in').id + '_switch').click();
+        openTab('functional');
+        getField('jet_id').value = 'Несъхранен идентификатор';
+        openTab('visual');
+        getField('jet_btn_font').value = '37';
+        let submissions = 0;
+        form.addEventListener('submit', (event) => {
+            event.preventDefault();
+            const data = new FormData(form);
+            assert(data.get('creditjet_settings[jet_status_in]') !== initialStatus
+                && data.get('creditjet_settings[jet_id]') === 'Несъхранен идентификатор'
+                && data.get('creditjet_settings[jet_btn_font]') === '37'
+                && !data.has('creditjet_filter[jet_product_id]'), 'Incomplete global submission');
+            submissions++;
+        }, { once: true });
+        openTab('filters');
+        save.click();
+        assert(submissions === 1 && activeTab() === 'filters' && form.action.endsWith('?tab=filters'),
+            'An inactive numeric constraint or incomplete filter blocked global save');
+
+        const confirm = window.confirm;
+        let warnings = 0;
+        window.confirm = () => { warnings++; return false; };
+        try {
+            const filter = byId('creditjet-panel-filters').querySelector('form');
+            const reset = byId('creditjet-reset-design');
+            for (const independentForm of [filter, reset]) {
+                assert(!independentForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })),
+                    'Separate action discarded a draft without confirmation');
+            }
+            assert(warnings === 2, 'Expected one warning per independent action');
+        } finally {
+            window.confirm = confirm;
+        }
+        openTab('management');
+        byId(getField('jet_status_in').id + '_switch').click();
+        getField('jet_id').value = initialMerchant;
+        getField('jet_btn_font').value = initialFont;
+        openTab(initialTab);
+    };
+
+    const checkErrorNavigation = () => {
+        const summary = byId('creditjet-errors');
+        summary.querySelector('[data-jet-error-tab="visual"]').click();
+        assert(activeTab() === 'visual' && document.activeElement === getField('jet_btn_font')
+            && getField('jet_btn_font').getAttribute('aria-invalid') === 'true'
+            && getField('jet_btn_font').value === '37', 'Visual error navigation or draft');
+        summary.querySelector('[data-jet-error-tab="functional"]').click();
+        assert(activeTab() === 'functional' && document.activeElement === getField('jet_id'),
+            'Inactive functional error did not focus the field');
+    };
 
     const checkVisual = () => {
-        const getField = (name) => byId('creditjet_visual_' + name);
         const type = getField('jet_button_type');
         const preview = document.querySelector('[data-jet-preview]');
         const standard = document.querySelector('[data-jet-standard-only]');
@@ -91,8 +158,8 @@
 
     const checkMerchant = () => {
         const marker = document.querySelector('[data-jet-merchant-required]');
-        const id = byId('creditjet_functional_jet_id');
-        const email = byId('creditjet_functional_jet_email');
+        const id = getField('jet_id');
+        const email = getField('jet_email');
         assert(visible(marker) && id.getAttribute('aria-required') === 'true', 'Automatic merchant marker');
         email.value = ' ';
         fire(email, 'input');
@@ -139,11 +206,18 @@
 
     const run = () => {
         try {
-            if (document.querySelector('[data-jet-visual]')) {
-                checkVisual();
-                assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'Visual settings overflow');
-            } else if (document.querySelector('[data-jet-merchant-required]')) {
-                checkMerchant();
+            if (byId('creditjet-errors')) {
+                checkErrorNavigation();
+            } else if (byId('creditjet-settings')) {
+                checkUnified();
+                if (activeTab() === 'visual') {
+                    checkVisual();
+                    assert(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'Visual settings overflow');
+                } else if (activeTab() === 'functional') {
+                    checkMerchant();
+                } else {
+                    checkFilters();
+                }
             } else if (window.jetVisualFixture) {
                 checkStorefront();
             } else {

@@ -19,9 +19,9 @@ use PrestaShopBundle\Entity\Employee\Employee;
 use Symfony\Component\Form\FormError;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\Form\FormInterface;
+use Symfony\Component\Form\FormView;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\Security\Csrf\CsrfToken;
 use Symfony\Component\Security\Csrf\CsrfTokenManagerInterface;
 
@@ -47,7 +47,8 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
 
     public function index(Request $request): Response
     {
-        $permission = $request->isMethod('POST') ? Permission::UPDATE : Permission::READ;
+        $isPost = $request->isMethod('POST');
+        $permission = $isPost ? Permission::UPDATE : Permission::READ;
         $shopId = $this->authorize($permission);
         if (!JetAdminShopScope::allows($shopId)) {
             return $this->page('management', ['restriction' => JetAdminShopScope::MESSAGE], Response::HTTP_FORBIDDEN);
@@ -57,78 +58,57 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
         if (!isset(self::TABS[$tab])) {
             throw $this->createNotFoundException();
         }
-        if ($tab === 'filters') {
-            if (!$request->isMethod('GET') && !$request->isMethod('HEAD')) {
-                throw new MethodNotAllowedHttpException(['GET', 'HEAD']);
-            }
-
-            return $this->filterPage();
-        }
-
-        $canUpdate = $this->hasPermission(Permission::UPDATE);
-        $configuration = $this->settings->getConfiguration($tab);
-        if ($tab === 'visual' && $request->isMethod('POST') && $request->request->getString('jet_reset_visual_defaults') === '1') {
-            return $this->resetButtonDesign($request, $configuration['jet_button_type']);
-        }
-
-        $form = $this->forms->createNamed('creditjet_' . $tab, CreditJetConfigurationType::class, $configuration, [
-            'section' => $tab,
-            'action' => $this->generateUrl(self::PAGE, ['tab' => $tab]),
-            'disabled' => !$canUpdate,
-            'csrf_protection' => true,
-            'csrf_token_id' => 'creditjet-settings-' . $tab,
-        ]);
+        $form = $this->settingsForm($tab);
         $form->handleRequest($request);
 
-        if ($request->isMethod('POST')) {
+        if ($isPost) {
             if (!$form->isSubmitted()) {
                 $form->addError(new FormError('Имате непопълнени данни!'));
-            } elseif ($form->isValid()) {
-                try {
-                    $errors = $this->settings->updateConfiguration($tab, $form->getData());
-                } catch (Exception) {
-                    $this->addFlash('error', 'Настройките не бяха записани.');
-                    return $this->redirectToRoute(self::PAGE, ['tab' => $tab], Response::HTTP_SEE_OTHER);
+            } else {
+                if ($request->request->keys() !== [$form->getName()] || $request->files->count() !== 0) {
+                    $form->addError(new FormError('Невалидни полета в настройките.'));
                 }
-                if (!$errors) {
-                    $this->addFlash('success', 'Настройките са записани успешно.');
-                    return $this->redirectToRoute(self::PAGE, ['tab' => $tab], Response::HTTP_SEE_OTHER);
+                if ($form->isValid()) {
+                    try {
+                        $errors = $this->settings->updateConfiguration($form->getData());
+                        if (!$errors) {
+                            $this->addFlash('success', 'Настройките са записани успешно.');
+                            return $this->redirectToRoute(self::PAGE, ['tab' => $tab], Response::HTTP_SEE_OTHER);
+                        }
+                    } catch (Exception) {
+                        $errors = ['' => 'Настройките не бяха записани.'];
+                    }
+                } else {
+                    // Report independent business-rule errors alongside Symfony's field and form errors.
+                    $errors = $this->settings->validateConfiguration((array) $form->getData());
                 }
                 $this->addFormErrors($form, $errors);
             }
         }
 
-        $data = [
-            'settingsForm' => $form->createView(),
-            'canUpdate' => $canUpdate,
-            'nextReference' => $tab === 'functional' ? $this->settings->nextReference() : null,
-        ];
-        if ($tab === 'visual') {
-            $data += [
-                'design' => $configuration,
-                'designStyle' => JetButtonDesign::style($configuration),
-                'designDefaults' => JetButtonDesign::DEFAULTS,
-                'designLimits' => JetButtonDesign::LIMITS,
-                'buttonCssVersion' => filemtime(_PS_MODULE_DIR_ . 'creditjet/css/creditjet_wide_button.css'),
-                'palettes' => array_map(static fn (array $palette): array => $palette + [
-                    'style' => JetButtonDesign::paletteStyle($palette),
-                ], JetButtonDesign::PALETTES),
-                'cardEnabled' => $this->settings->getConfiguration('management')['jet_card_in'] === '1',
-            ];
-        }
-
-        return $this->page($tab, $data, $request->isMethod('POST') ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK);
+        return $this->configurationPage($tab, $form, status: $isPost
+            ? Response::HTTP_UNPROCESSABLE_ENTITY : Response::HTTP_OK, settingsPending: $isPost);
     }
 
-    private function resetButtonDesign(Request $request, string $savedType): Response
+    private function settingsForm(string $tab): FormInterface
     {
-        $submitted = $request->request->all('creditjet_visual');
-        $token = $submitted['_token'] ?? null;
-        if (!is_string($token) || !$this->tokens->isTokenValid(new CsrfToken('creditjet-settings-visual', $token))) {
+        return $this->forms->createNamed('creditjet_settings', CreditJetConfigurationType::class, $this->settings->getConfiguration(), [
+            'action' => $this->generateUrl(self::PAGE, ['tab' => $tab]),
+            'disabled' => !$this->hasPermission(Permission::UPDATE),
+            'csrf_protection' => true,
+            'csrf_token_id' => 'creditjet-settings',
+        ]);
+    }
+
+    public function resetButtonDesign(Request $request): Response
+    {
+        $this->authorizeInSingleShop(Permission::UPDATE);
+        $token = $request->request->getString('_token');
+        if (!$this->tokens->isTokenValid(new CsrfToken('creditjet-reset-design', $token))) {
             throw $this->createAccessDeniedException('Невалиден или липсващ защитен код.');
         }
 
-        $type = $submitted['jet_button_type'] ?? $savedType;
+        $type = $request->request->getString('jet_button_type');
         if ($type === 'wide') {
             try {
                 $this->settings->resetButtonDesign();
@@ -145,24 +125,24 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
 
     public function edit(int $id): Response
     {
-        $this->authorizeFilter(Permission::UPDATE);
+        $this->authorizeInSingleShop(Permission::UPDATE);
 
-        return $this->filterPage($this->filterForm($id), $id);
+        return $this->configurationPage('filters', $this->settingsForm('filters'), $this->filterForm($id), $id);
     }
 
     public function create(Request $request): Response
     {
-        return $this->saveFilter($request, null, $this->authorizeFilter(Permission::CREATE));
+        return $this->saveFilter($request, null, $this->authorizeInSingleShop(Permission::CREATE));
     }
 
     public function update(Request $request, int $id): Response
     {
-        return $this->saveFilter($request, $id, $this->authorizeFilter(Permission::UPDATE));
+        return $this->saveFilter($request, $id, $this->authorizeInSingleShop(Permission::UPDATE));
     }
 
     public function delete(Request $request, int $id): Response
     {
-        $this->authorizeFilter(Permission::DELETE);
+        $this->authorizeInSingleShop(Permission::DELETE);
         if (!$this->tokens->isTokenValid(new CsrfToken('creditjet-delete-filter-' . $id, $request->request->getString('_token')))) {
             throw $this->createAccessDeniedException('Невалиден или липсващ защитен код.');
         }
@@ -196,7 +176,7 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
             $this->addFormErrors($form, $errors);
         }
 
-        return $this->filterPage($form, $id, Response::HTTP_UNPROCESSABLE_ENTITY);
+        return $this->configurationPage('filters', $this->settingsForm('filters'), $form, $id, Response::HTTP_UNPROCESSABLE_ENTITY);
     }
 
     private function filterForm(?int $id): FormInterface
@@ -218,7 +198,14 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
         ]);
     }
 
-    private function filterPage(?FormInterface $form = null, ?int $id = null, int $status = Response::HTTP_OK): Response
+    private function configurationPage(
+        string $tab,
+        FormInterface $settings,
+        ?FormInterface $filter = null,
+        ?int $id = null,
+        int $status = Response::HTTP_OK,
+        bool $settingsPending = false,
+    ): Response
     {
         $rows = $this->filters->all();
         $canDelete = $this->hasPermission(Permission::DELETE);
@@ -228,16 +215,43 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
             }
             unset($row);
         }
-        if ($form === null && $this->hasPermission(Permission::CREATE)) {
-            $form = $this->filterForm(null);
+        if ($filter === null && $this->hasPermission(Permission::CREATE)) {
+            $filter = $this->filterForm(null);
         }
 
-        return $this->page('filters', [
-            'filterForm' => $form?->createView(),
+        $settingsView = $settings->createView();
+        $filterView = $filter?->createView();
+        $canUpdate = !$settings->isDisabled();
+        $errors = $this->errorSummary($settings, $settingsView, CreditJetConfigurationType::FIELDS);
+        if ($filter !== null) {
+            $errors = array_merge($errors, $this->errorSummary($filter, $filterView, [
+                'filters' => array_keys($filter->all()),
+            ], 'filters'));
+        }
+        $design = JetButtonDesign::read(static fn (string $key) => $settingsView[strtolower($key)]->vars['value']);
+
+        return $this->page($tab, [
+            'settingsForm' => $settingsView,
+            'settingsPending' => $settingsPending,
+            'fieldGroups' => CreditJetConfigurationType::FIELDS,
+            'errors' => $errors,
+            'errorTabs' => array_column($errors, 'tab'),
+            'filterForm' => $filterView,
             'editId' => $id,
             'filters' => $rows,
-            'canUpdate' => $this->hasPermission(Permission::UPDATE),
+            'canUpdate' => $canUpdate,
             'canDelete' => $canDelete,
+            'nextReference' => $this->settings->nextReference(),
+            'resetToken' => $canUpdate ? $this->tokens->getToken('creditjet-reset-design')->getValue() : null,
+            'design' => $design,
+            'designStyle' => JetButtonDesign::style($design),
+            'designDefaults' => JetButtonDesign::DEFAULTS,
+            'designLimits' => JetButtonDesign::LIMITS,
+            'buttonCssVersion' => filemtime(_PS_MODULE_DIR_ . 'creditjet/css/creditjet_wide_button.css'),
+            'palettes' => array_map(static fn (array $palette): array => $palette + [
+                'style' => JetButtonDesign::paletteStyle($palette),
+            ], JetButtonDesign::PALETTES),
+            'cardEnabled' => $settingsView->children['jet_card_in']->vars['value'] === '1',
         ], $status);
     }
 
@@ -255,7 +269,7 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
         return $shopId;
     }
 
-    private function authorizeFilter(string $permission): int
+    private function authorizeInSingleShop(string $permission): int
     {
         $shopId = $this->authorize($permission);
         if (!JetAdminShopScope::allows($shopId)) {
@@ -276,8 +290,54 @@ final class CreditJetConfigurationController extends PrestaShopAdminController
     private function addFormErrors(FormInterface $form, array $errors): void
     {
         foreach ($errors as $field => $message) {
-            ($form->has($field) ? $form->get($field) : $form)->addError(new FormError($message));
+            $origin = $form->has($field) ? $form->get($field) : $form;
+            if ($origin === $form || count($origin->getErrors(true)) === 0) {
+                $origin->addError(new FormError($message));
+            }
         }
+    }
+
+    private function errorSummary(FormInterface $form, FormView $view, array $sections, ?string $defaultTab = null): array
+    {
+        $summary = [];
+        foreach ($form->getErrors(true) as $error) {
+            $origin = $error->getOrigin() ?? $form;
+            while ($origin !== $form && $origin->getParent() !== $form) {
+                $origin = $origin->getParent();
+            }
+            $name = $origin === $form ? '' : $origin->getName();
+            $field = $view->children[$name] ?? null;
+            $id = ($field ?? $view)->vars['id'] . '-error';
+            $tab = $defaultTab;
+            foreach ($sections as $section => $fields) {
+                if (in_array($name, $fields, true)) {
+                    $tab = $section;
+                    break;
+                }
+            }
+            $target = $field?->vars['id'];
+            if ($field !== null) {
+                $attributes = ['aria-invalid' => 'true', 'aria-describedby' => $id];
+                if ($field->vars['help']) {
+                    $attributes['aria-describedby'] .= ' ' . $target . '_help';
+                }
+                $field->vars['attr'] = $attributes + $field->vars['attr'];
+                if ($name === 'jet_button_scheme') {
+                    foreach ($field->children as $choice) {
+                        $choice->vars['attr'] = $attributes + $choice->vars['attr'];
+                    }
+                    $target = reset($field->children)->vars['id'];
+                } elseif ($tab === 'management' || $name === 'jet_btn_logo') {
+                    $target .= '_switch';
+                }
+            }
+
+            $summary[$id] ??= ['id' => $id, 'tab' => $tab, 'label' => $field?->vars['label'], 'target' => $target, 'messages' => []];
+            $message = $error->getMessage();
+            $summary[$id]['messages'][$message] = $message;
+        }
+
+        return $summary;
     }
 
     private function page(string $tab, array $data, int $status): Response

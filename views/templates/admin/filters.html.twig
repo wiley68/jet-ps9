@@ -2,7 +2,6 @@
     {% form_theme filterForm '@PrestaShop/Admin/TwigTemplateForm/prestashop_ui_kit.html.twig' %}
     {{ form_start(filterForm) }}
     <h3 class="jet_panel_heading">Форма за въвеждане на лихвени филтри</h3>
-    {{ form_errors(filterForm) }}
     <div class="jet_filter_fields">
         {% for field in filterForm|filter(field => field.vars.name != '_token') %}
             <div class="jet_filter_field">
@@ -14,7 +13,6 @@
                 {% else %}
                     {{ form_widget(field) }}
                 {% endif %}
-                {{ form_errors(field) }}
             </div>
         {% endfor %}
     </div>
@@ -22,7 +20,7 @@
         {% if editId %}
             <a class="jet_button" href="{{ path('credit_jet_configuration_form', {tab: 'filters'}) }}">Отказ</a>
         {% endif %}
-        <button type="submit" class="jet_button jet_button_primary">{{ editId ? 'Запиши промените' : 'Добави филтъра' }}</button>
+        <button type="submit" class="jet_button jet_button_primary">{{ editId ? 'Запиши филтъра' : 'Добави филтъра' }}</button>
     </div>
     {{ form_end(filterForm) }}
 {% endif %}

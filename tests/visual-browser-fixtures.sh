@@ -38,7 +38,7 @@ head = """<!doctype html><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; form-action 'none'; script-src file: 'unsafe-inline'; style-src file: 'unsafe-inline'; img-src file: data:; font-src file: data:">
 """
 assertions = '<script src="visual-preview.js"></script>\n'
-for name in ['visual', 'functional', 'filters']:
+for name in ['visual', 'functional', 'filters', 'configuration-errors']:
     page = directory / (name + '.html')
     page.write_text(head + '<link rel="stylesheet" href="admin-theme.css">\n<style>body { padding-top: 4rem; }</style>\n'
                     + page.read_text() + assertions)

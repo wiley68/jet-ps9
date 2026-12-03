@@ -268,3 +268,16 @@ php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1
 ```
 
 The storefront fixture exercises JET's payment hook against the native checkout process resolver, process classes and OPC payment-list controller with synthetic shop data. The Back Office fixture uses OPC's availability method and checks the warning on every tab, including after a settings save. See the [ALIGN-09 acceptance report](PS9-ALIGN-09.md) for the scope of the restriction and the owner runtime checklist.
+
+## PS9-ALIGN-03-R01 Unified Back Office configuration save
+
+```sh
+php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1
+php tests/admin-alignment.php /path/to/extracted/prestashop-9.2.1 /path/to/extracted/creditjet
+browser_fixture_dir=$(mktemp -d)
+bash tests/visual-browser-fixtures.sh /path/to/extracted/prestashop-9.2.1 "$browser_fixture_dir"
+```
+
+The Back Office suite posts the complete Symfony form from each of the four tabs. It checks cross-tab errors, persistence and cache readback after an injected late write failure, a single successful transaction, legacy partial-post rejection, and the separate filter and reset actions.
+
+In Chrome, open `functional.html`, `visual.html`, `filters.html` and `configuration-errors.html`. The fixtures exercise the production tab and preview handlers, inspect the browser form data, and intercept navigation. Successful pages set `data-jet-browser-result="pass"`. See the [R01 report](PS9-ALIGN-03-R01.md) for the accepted behavior this change supersedes and the scope of runtime verification.

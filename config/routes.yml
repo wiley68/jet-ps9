@@ -6,6 +6,13 @@ credit_jet_configuration_form:
     _legacy_controller: AdminCreditJetConfiguration
     _legacy_link: AdminCreditJetConfiguration
 
+creditjet_admin_reset_visual:
+  path: /creditjet/configure/visual/reset
+  methods: [POST]
+  defaults:
+    _controller: prestashop.module.creditjet.controller.credit_jet_configuration::resetButtonDesign
+    _legacy_controller: AdminCreditJetConfiguration
+
 creditjet_admin_create_schema:
   path: /creditjet/schema/create
   methods: [POST]

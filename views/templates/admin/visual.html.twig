@@ -2,25 +2,26 @@
 {% set type = settingsForm.jet_button_type %}
 {% set wide = type.vars.value == 'wide' %}
 {% set scheme = settingsForm.jet_button_scheme %}
+{% set customFields = ['jet_btn_text', 'jet_btn_text_card', 'jet_btn_logo', 'jet_btn_max_width', 'jet_btn_round', 'jet_btn_font'] %}
+{% set showInvalidCustom = ([scheme.vars.name]|merge(customFields)|filter(name => settingsForm[name].vars.attr['aria-invalid'] is defined))|length > 0 %}
 {% form_theme scheme with ['form_div_layout.html.twig'] only %}
 <div class="jet_form_group jet_form_group_button_visual" data-jet-visual>
     <div class="jet_visual_label">
         {{ form_label(type, null, {required: false}) }}
         {% if canUpdate %}
-            <button type="submit" class="jet_button jet_visual_reset" name="jet_reset_visual_defaults"
-                value="1" formnovalidate data-jet-wide-only{{ wide ? '' : ' hidden' }}>Върни стандартните настройки</button>
+            <button type="submit" class="jet_button jet_visual_reset" form="creditjet-reset-design"
+                data-jet-wide-only{{ wide ? '' : ' hidden' }}>Върни стандартните настройки</button>
         {% endif %}
     </div>
     <div class="jet_control">
         {{ form_widget(type, {attr: {'data-jet-button-type': ''}}) }}
-        {{ form_errors(type) }}
         <div class="jet_button_preview_area">
             <img class="jet_standard_preview" data-jet-standard-only src="{{ assetPath }}jet.png"
                 alt="Преглед на вид бутон"{{ wide ? ' hidden' : '' }}>
             <div class="jet_wide_button_wrap jet_admin_preview_wrap" data-jet-preview data-jet-wide-only
                 style="{{ designStyle }}"{{ wide ? '' : ' hidden' }}>
-                {% for name in (cardEnabled ? ['jet_btn_text', 'jet_btn_text_card'] : ['jet_btn_text']) %}
-                    <button type="button" class="jet_wide_button" tabindex="-1">
+                {% for name in ['jet_btn_text', 'jet_btn_text_card'] %}
+                    <button type="button" class="jet_wide_button" tabindex="-1"{% if name == 'jet_btn_text_card' %} data-jet-card-preview{{ cardEnabled ? '' : ' hidden' }}{% endif %}>
                         <span class="jet_wide_button_head">
                             <span class="jet_wide_button_label" data-jet-preview-label="{{ settingsForm[name].vars.id }}"
                                 data-default="{{ designDefaults[name] }}">{{ settingsForm[name].vars.value|default(designDefaults[name]) }}</span>
@@ -33,8 +34,9 @@
             </div>
         </div>
 
-        <div class="jet_button_scheme_block" data-jet-wide-only{{ wide ? '' : ' hidden' }}>
-            <div role="radiogroup" aria-label="Визуална схема на персонализирания бутон">
+        <div class="jet_button_scheme_block" data-jet-wide-only{{ showInvalidCustom ? ' data-jet-reveal-invalid' : '' }}{{ wide or showInvalidCustom ? '' : ' hidden' }}>
+            <div role="radiogroup" aria-label="Визуална схема на персонализирания бутон"
+                 {% if scheme.vars.attr['aria-invalid'] is defined %}aria-invalid="true" aria-describedby="{{ scheme.vars.attr['aria-describedby'] }}"{% endif %}>
                 <p class="jet_scheme_block_title">{{ scheme.vars.label }}</p>
                 <div class="jet_scheme_grid_wrap">
                     <div class="jet_scheme_grid">
@@ -49,8 +51,7 @@
                 </div>
             </div>
             <p class="jet_scheme_summary">Избрана визуална схема: <span data-jet-palette-summary>{{ palettes[design.jet_button_scheme].label }}</span></p>
-            {{ form_errors(scheme) }}
-            {% for name in ['jet_btn_text', 'jet_btn_text_card', 'jet_btn_logo', 'jet_btn_max_width', 'jet_btn_round', 'jet_btn_font'] %}
+            {% for name in customFields %}
                 {% set field = settingsForm[name] %}
                 <div class="jet_form_group">
                     {% if name == 'jet_btn_logo' %}
@@ -63,9 +64,10 @@
                             {% include '@Modules/creditjet/views/templates/admin/switch.html.twig' %}
                         {% elseif name in designLimits|keys %}
                             {% set limits = designLimits[name] %}
-                            {{ form_widget(field, {type: 'number', help: null, attr: {min: limits[0], max: limits[1], step: 1,
+                            {% set type = field.vars.attr['aria-invalid'] is defined and not (field.vars.value matches '/^-?[0-9]+(?:[.][0-9]+)?$/') ? 'text' : 'number' %}
+                            {{ form_widget(field, {type: type, help: null, attr: {min: limits[0], max: limits[1], step: 1,
                                 'data-jet-size': limits[2], 'data-default': designDefaults[name],
-                                'aria-describedby': field.vars.id ~ '_help'}}) }}
+                                'aria-describedby': field.vars.attr['aria-describedby']|default(field.vars.id ~ '_help')}}) }}
                             <input type="range" id="{{ field.vars.id }}_range" min="{{ limits[0] }}" max="{{ limits[1] }}"
                                 step="1" value="{{ field.vars.value }}" aria-label="{{ field.vars.label }}"
                                 aria-describedby="{{ field.vars.id }}_help"{{ canUpdate ? '' : ' disabled' }}>
@@ -73,7 +75,6 @@
                         {% else %}
                             {{ form_widget(field) }}
                         {% endif %}
-                        {{ form_errors(field) }}
                     </div>
                 </div>
             {% endfor %}
