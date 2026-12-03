@@ -56,6 +56,8 @@ $context->computingPrecision = $financial['computingPrecision'] ?? 2;
 FixtureLifecycle::$productLine = $financial['productLine'] ?? [];
 FixtureLifecycle::$productTotals = $financial['productTotals'] ?? [];
 Db::$promotions = $financial['promotions'] ?? [];
+Db::$shops = $case['shops'] ?? Db::$shops;
+Db::$shopLookupFailure = $case['shopLookupFailure'] ?? null;
 Configuration::$settings = ($financial['settings'] ?? []) + Configuration::$settings;
 if ($case['missingShop'] ?? false) {
     $context->shop = null;
@@ -153,7 +155,8 @@ register_shutdown_function(static function () use (&$rendered, $context, $contro
     ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), "\n";
 });
 
-if (in_array($operation, ['lifecycle-probe', 'foreign-confirmation', 'counter-installation', 'admin-install-scope', 'r3-controller-resume'], true)) {
+if (in_array($operation, ['lifecycle-probe', 'foreign-confirmation', 'counter-installation', 'admin-install-scope',
+    'r3-controller-resume', 'shop-scope-transition'], true)) {
     require __DIR__ . '/submission-probe.php';
     return;
 }

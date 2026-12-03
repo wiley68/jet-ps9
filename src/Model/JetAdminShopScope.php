@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace PrestaShop\Module\CreditJet\Model;
 
 use Db;
+use DomainException;
+use Throwable;
 
 final class JetAdminShopScope
 {
@@ -12,14 +14,33 @@ final class JetAdminShopScope
 
     public static function allows(int $contextShopId): bool
     {
-        // Shop::getShops() can hide shops that the current employee cannot access.
-        $shops = Db::getInstance()->executeS(
-            'SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'shop` WHERE `deleted` = 0 LIMIT 2',
-            true,
-            false
-        );
+        if ($contextShopId <= 0) {
+            return false;
+        }
 
-        return $contextShopId > 0 && is_array($shops) && count($shops) === 1
-            && (int) $shops[0]['id_shop'] === $contextShopId;
+        // Count disabled shops too, independent of the current user's shop access.
+        try {
+            $shops = Db::getInstance()->executeS(
+                'SELECT `id_shop` FROM `' . _DB_PREFIX_ . 'shop` WHERE `deleted` = 0 LIMIT 2',
+                true,
+                false
+            );
+        } catch (Throwable $error) {
+            return false;
+        }
+
+        if (!is_array($shops) || count($shops) !== 1) {
+            return false;
+        }
+        $shopId = $shops[0]['id_shop'] ?? null;
+
+        return $shopId === $contextShopId || $shopId === (string) $contextShopId;
+    }
+
+    public static function requireFinancing(int $contextShopId): void
+    {
+        if (!self::allows($contextShopId)) {
+            throw new DomainException('financing_unavailable');
+        }
     }
 }

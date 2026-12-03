@@ -1,5 +1,6 @@
 <?php
 
+use PrestaShop\Module\CreditJet\Model\JetAdminShopScope;
 use PrestaShop\Module\CreditJet\Model\JetBasketEligibility;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
@@ -29,20 +30,20 @@ class CreditJetJetCalculateModuleFrontController extends ModuleFrontController
         $request = JetRequestIntegrity::accept($this->context, 'calculate.' . $context);
 
         $productPreview = $context === 'product';
+        $cart = $this->context->cart ?? null;
+        $currency = $productPreview ? Creditjet::getEurCurrencyId($this->context) : Creditjet::getEurCartCurrencyId($this->context, $cart);
+        if ($currency === null) {
+            throw new DomainException('non_eur_currency');
+        }
+        JetAdminShopScope::requireFinancing((int) $this->context->shop->id);
+
         $basket = null;
         if ($productPreview) {
-            if (Creditjet::getEurCurrencyId($this->context) === null) {
-                throw new DomainException('non_eur_currency');
-            }
             $selection = JetVerifiedOffer::productSelection($request);
             $jet_product_id = $selection[0];
             $pricing = Creditjet::getProductPricing($this->context, ...$selection);
             $jet_priceall = $pricing['amount'] ?? null;
         } else {
-            $cart = $this->context->cart ?? null;
-            if (Creditjet::getEurCartCurrencyId($this->context, $cart) === null) {
-                throw new DomainException('non_eur_currency');
-            }
             $basket = JetBasketEligibility::fromCart($cart);
             $jet_priceall = $basket->amount;
         }

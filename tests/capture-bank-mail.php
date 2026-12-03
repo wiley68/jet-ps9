@@ -384,6 +384,7 @@ class Db
     public static array $inserts = [];
     public static array $promotions = [];
     public static array $shops = [1];
+    public static ?string $shopLookupFailure = null;
     public static array $attributeNames = [];
     public static array $promotionRequests = [];
     public static array $submissions = [];
@@ -445,10 +446,25 @@ class Db
         };
     }
 
-    public function executeS(string $sql, bool $array = true, bool $cache = true): array
+    public function executeS(string $sql, bool $array = true, bool $cache = true): array|false
     {
         if ($sql === 'SELECT `id_shop` FROM `fixture_shop` WHERE `deleted` = 0 LIMIT 2') {
-            return array_map(static fn (int $id) => ['id_shop' => $id], array_slice(self::$shops, 0, 2));
+            if ($cache || self::$shopLookupFailure === 'exception') {
+                throw new RuntimeException('Fixture shop lookup unavailable.');
+            }
+            if (self::$shopLookupFailure === 'false') {
+                return false;
+            }
+            $rows = [];
+            foreach (self::$shops as $shop) {
+                if (is_int($shop)) {
+                    $rows[] = ['id_shop' => $shop];
+                } elseif (!$shop['deleted']) {
+                    $rows[] = ['id_shop' => $shop['id_shop']];
+                }
+            }
+
+            return array_slice($rows, 0, 2);
         }
         if (preg_match('/FROM `fixture_order_carrier` WHERE `id_order` = (\d+)/', $sql, $matches)) {
             return array_values(array_filter(FixtureLifecycle::$orderCarriers,

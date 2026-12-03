@@ -2,6 +2,7 @@
 
 use PrestaShop\Module\CreditJet\Model\JetBasketEligibility;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
+use PrestaShop\Module\CreditJet\Model\JetAdminShopScope;
 use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
 use PrestaShop\Module\CreditJet\Model\JetVerifiedOffer;
 use PrestaShop\Module\CreditJet\Model\JetApplicationCustomer;
@@ -56,6 +57,7 @@ class CreditJetJetSendCartModuleFrontController extends ModuleFrontController
             if ($eurCurrencyId === null) {
                 throw new DomainException('non_eur_currency');
             }
+            JetAdminShopScope::requireFinancing((int) $this->context->shop->id);
             if ((int) Configuration::get('JET_CART_SHOW') === 0) {
                 throw new DomainException('financing_unavailable');
             }

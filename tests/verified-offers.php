@@ -90,7 +90,7 @@ foreach ([$encodeTampered . '.' . $signature, $encoded . '.' . $signatureTampere
     rejected('product-regular', 'malformed or tampered offer', ['offer' => $product, 'post' => ['jet_offer' => $token]], 'invalid_offer');
 }
 rejected('product-regular', 'expired offer', ['offerIssued' => time() - 1800], 'stale_offer');
-rejected('product-regular', 'cross-shop offer', ['shop' => 2, 'offer' => $product], 'stale_offer');
+rejected('product-regular', 'cross-shop offer', ['shop' => 2, 'shops' => [2], 'offer' => $product], 'stale_offer');
 rejected('product-regular', 'cross-channel offer', ['offer' => $quotes['product-card']], 'stale_offer');
 rejected('cart-regular', 'cross-context offer', ['offer' => $quotes['checkout-regular']], 'stale_offer');
 rejected('product-regular', 'changed attempt', ['offer' => $product, 'post' => ['jet_submission_id' => str_repeat('d', 32)]], 'stale_offer');

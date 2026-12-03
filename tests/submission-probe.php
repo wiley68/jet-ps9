@@ -112,6 +112,37 @@ function prepareProbe(object $context, Creditjet $module, string $flow, array $r
 
 $request = $_POST;
 $original = prepareProbe($context, $module, $page, $request, $case['issued'] ?? null);
+if ($operation === 'shop-scope-transition') {
+    $lifecycle = $module->submissionLifecycle();
+    $history = $case['history'] ?? null;
+    $first = $history ? $lifecycle->submit(...$original) : null;
+    $snapshot = static fn (): array => [
+        Configuration::$settings, Configuration::$updates, Db::$promotions, Db::$submissions, Db::$counters, Db::$inserts,
+        Order::$records, OrderState::$records, Customer::$creates, Address::$creates, Cart::$effects, $context->cookie->id_cart ?? null,
+        FixtureLifecycle::$delivery, FixtureLifecycle::$capturedMail, FixtureLifecycle::$mail,
+    ];
+    $before = $snapshot();
+    $state = Db::$submissions ? reset(Db::$submissions)['state'] : null;
+    Db::$shops = [1, ['id_shop' => 2, 'active' => 0, 'deleted' => 0]];
+    $replay = $lifecycle->replay($context, $page, $original[3]);
+    $blocked = null;
+    if (!$history) {
+        try {
+            $lifecycle->submit(...$original);
+        } catch (DomainException $error) {
+            $blocked = $error->getMessage();
+        }
+    }
+    $preserved = $before === $snapshot();
+
+    // The disabled shop is now deleted. Use the original application and persisted settings.
+    Db::$shops[1]['deleted'] = 1;
+    FixtureLifecycle::$failure['before_dispatch'] = false;
+    $restored = $history ? $lifecycle->replay($context, $page, $original[3]) : $lifecycle->submit(...$original);
+    $rendered = compact('first', 'state', 'replay', 'blocked', 'preserved', 'restored');
+    return;
+}
+
 $args = $original;
 $r3 = $case['r3'] ?? [];
 $retry = $original[3];

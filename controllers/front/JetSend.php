@@ -1,6 +1,7 @@
 <?php
 
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
+use PrestaShop\Module\CreditJet\Model\JetAdminShopScope;
 use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
 use PrestaShop\Module\CreditJet\Model\JetVerifiedOffer;
 use PrestaShop\Module\CreditJet\Model\JetApplicationCustomer;
@@ -63,6 +64,7 @@ class CreditJetJetSendModuleFrontController extends ModuleFrontController
             if ($eurCurrencyId === null) {
                 throw new DomainException('non_eur_currency');
             }
+            JetAdminShopScope::requireFinancing((int) $this->context->shop->id);
             [$jet_product_id, $jet_product_attribute_id, $jet_quantity] = $selection = JetVerifiedOffer::productSelection($request);
             $pricing = Creditjet::getProductPricing($this->context, ...$selection);
             $jet_priceall = $pricing['amount'] ?? null;

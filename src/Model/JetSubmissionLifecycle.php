@@ -45,6 +45,10 @@ final class JetSubmissionLifecycle
         if (!$this->matchesClaim($record, $offer)) {
             return $this->result(['state' => 'cart_claimed']);
         }
+        if (!JetAdminShopScope::allows((int) $context->shop->id)) {
+            // Return the authenticated outcome without resuming order or delivery processing.
+            return $this->result($record);
+        }
         if (in_array($record['state'], self::PREPARATION, true)) {
             return null;
         }
@@ -205,6 +209,7 @@ final class JetSubmissionLifecycle
         }
         $record = $this->store->exclusive($key, function () use ($context, $flow, $card, $contact, $source, $body,
             $currency, $product, $basket, $key, $routing, $state, $cart, $cartId, $bodyProof, $plan, $egn, $offer): array {
+            JetAdminShopScope::requireFinancing((int) $context->shop->id);
             $existing = $this->store->find($key);
             $before = null;
             if ($cart) {

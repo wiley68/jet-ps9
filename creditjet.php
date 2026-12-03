@@ -533,7 +533,7 @@ class Creditjet extends PaymentModule
             return null;
         }
 
-        if (self::getEurCurrencyId($this->context) === null) {
+        if (!JetAdminShopScope::allows((int) ($this->context->shop->id ?? 0)) || self::getEurCurrencyId($this->context) === null) {
             return null;
         }
 
@@ -608,7 +608,8 @@ class Creditjet extends PaymentModule
     public function hookDisplayShoppingCart($params)
     {
         $cart = $params['cart'] ?? null;
-        if (self::getEurCartCurrencyId($this->context, $cart) === null) {
+        if (!JetAdminShopScope::allows((int) ($this->context->shop->id ?? 0))
+            || self::getEurCartCurrencyId($this->context, $cart) === null) {
             return null;
         }
 
@@ -688,7 +689,8 @@ class Creditjet extends PaymentModule
     public function hookPaymentOptions($params)
     {
         $cart = $params['cart'] ?? null;
-        if ($this->isOnePageCheckoutRequest() || self::getEurCartCurrencyId($this->context, $cart) === null) {
+        if ($this->isOnePageCheckoutRequest() || !JetAdminShopScope::allows((int) ($this->context->shop->id ?? 0))
+            || self::getEurCartCurrencyId($this->context, $cart) === null) {
             return [];
         }
 

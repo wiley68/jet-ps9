@@ -1,5 +1,6 @@
 <?php
 
+use PrestaShop\Module\CreditJet\Model\JetAdminShopScope;
 use PrestaShop\Module\CreditJet\Model\JetBasketEligibility;
 use PrestaShop\Module\CreditJet\Model\JetFinancialRules;
 use PrestaShop\Module\CreditJet\Model\JetRequestIntegrity;
@@ -57,6 +58,7 @@ class CreditJetValidationModuleFrontController extends ModuleFrontController
                 Tools::redirect($this->context->link->getPageLink('order', true, (int) $this->context->language->id, ['step' => 1]));
                 return;
             }
+            JetAdminShopScope::requireFinancing((int) $this->context->shop->id);
 
             $customer = $this->context->customer;
             $jet_card = JetFinancialRules::card($request['jet_card'] ?? null);
