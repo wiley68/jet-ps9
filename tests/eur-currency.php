@@ -78,7 +78,7 @@ try {
                     }
                     $submit = runCurrencyCase($scenario, $case, 'submit', ['quotedPrice' => $quote['response']['jet_priceall']]);
                     expect($submit['bank'] === [$bankFixture['cases'][$scenario]], "$label changed the bank message.");
-                    $method = $channel === 'card' ? 'Fixture card financing' : 'Fixture financing';
+                    $method = $channel === 'card' ? 'PB Personal Finance - in installments with a credit card' : 'PB Personal Finance';
                     expect($submit['orders'] === [[17, 17, (float) $expectedAmount, $method]], "$label EUR Cart and order.");
                     $isProduct
                         ? expect($submit['cartEffects'][0] === ['add', 17], "$label standalone EUR cart construction.")

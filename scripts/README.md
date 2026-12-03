@@ -10,7 +10,7 @@ php scripts/build-zip.php
 
 Скриптът чете `$this->version` от `creditjet.php` и създава
 `dist/CC_PrestaShop_9_JET_v.<версия>.zip` с основна папка `creditjet/`.
-При версия `2.0.2` името е `CC_PrestaShop_9_JET_v.2.0.2.zip`.
+При версия `2.0.4` името е `CC_PrestaShop_9_JET_v.2.0.4.zip`.
 Архивът със същото име се заменя, а старите архиви в `dist`, съответстващи
 на `CC_PrestaShop_9_JET_v.*.zip`, се изтриват след успешно генериране.
 

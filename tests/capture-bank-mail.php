@@ -30,6 +30,7 @@ define('_COOKIE_KEY_', 'offline-fixture-key-for-signing-and-request-integrity');
 class Configuration
 {
     public static array $updates = [];
+    public static ?string $failedCccWrite = null;
     public static array $settings = [
         'PS_CURRENCY_DEFAULT' => 17,
         'PS_CARRIER_DEFAULT' => 1,
@@ -60,7 +61,7 @@ class Configuration
         'PS_GUEST_GROUP' => 2,
     ];
 
-    public static function get(string $key): mixed
+    public static function get(string $key, $language = null, $group = null, $shop = null): mixed
     {
         return self::$settings[$key] ?? false;
     }
@@ -70,8 +71,14 @@ class Configuration
         return array_combine($keys, array_map(self::get(...), $keys));
     }
 
-    public static function updateValue(string $key, mixed $value): bool
+    public static function updateValue(string $key, mixed $value, bool $html = false, $group = null, $shop = null): bool
     {
+        if (in_array($key, ['PS_CCCJS_VERSION', 'PS_CCCCSS_VERSION'], true) && [$group, $shop] !== [1, 1]) {
+            throw new LogicException('Expected the Single Shop CCC configuration scope.');
+        }
+        if ($key === self::$failedCccWrite) {
+            return false;
+        }
         self::$updates[] = $key;
         self::$settings[$key] = $value;
         return true;
@@ -157,14 +164,17 @@ class Module
 class PaymentModule extends Module
 {
     public static array $orders = [];
+    public static int $installCalls = 0;
+    protected array $_errors = [];
     public int $id = 31;
     public string $name = 'creditjet';
     public object $context;
     public string $displayName = 'Fixture financing';
     public int $currentOrder = 0;
 
-    public function install(): bool { return true; }
+    public function install(): bool { ++self::$installCalls; return true; }
     public function uninstall(): bool { return true; }
+    public function getErrors(): array { return $this->_errors; }
     public function registerHook(string $hook): bool { return true; }
     public function isRegisteredInHook(string $hook): bool { return !FixtureLifecycle::$failure['hook']; }
     public function get(string $service): object
@@ -699,6 +709,8 @@ class Cart
         }
     }
 
+    public function getAssociatedLanguage(): Language { return new Language($this->id_lang); }
+
     public function getOrderTotal(bool $withTax, int $type): float
     {
         self::$priceRequests[] = [$this->id_currency, $withTax, $type];
@@ -948,7 +960,15 @@ class OrderState extends stdClass
 
 class Language
 {
-    public function __construct(public int $id) {}
+    public string $iso_code;
+    public string $locale;
+
+    public function __construct(public int $id)
+    {
+        $this->iso_code = $id === 2 ? 'bg' : 'en';
+        $this->locale = $id === 2 ? 'bg-BG' : 'en-US';
+    }
+
     public static function getLanguages(bool $active): array { return [['id_lang' => 1]]; }
 }
 
@@ -1016,6 +1036,7 @@ class Link
 class FixturePaymentOption
 {
     public string $moduleName;
+    public string $callToActionText;
     public string $action;
     public string $form;
     public int $term;
@@ -1025,7 +1046,7 @@ class FixturePaymentOption
         $this->moduleName = $name;
     }
 
-    public function setCallToActionText(string $text): void {}
+    public function setCallToActionText(string $text): void { $this->callToActionText = $text; }
     public function setAction(string $action): void { $this->action = $action; }
     public function setForm(string $html): void
     {

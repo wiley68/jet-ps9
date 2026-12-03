@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <module>
     <name>creditjet</name>
-    <displayName><![CDATA[PB Personal Finance]]></displayName>
-    <version><![CDATA[2.0.2]]></version>
-    <description><![CDATA[Allows your customers to purchase goods on installments with PB Personal Finance]]></description>
+    <displayName><![CDATA[ПБ Лични Финанси]]></displayName>
+    <version><![CDATA[2.0.4]]></version>
+    <description><![CDATA[Позволява на Вашите клиенти да закупуват стоки на изплащане чрез ПБ Лични Финанси]]></description>
     <author><![CDATA[Ilko Ivanov]]></author>
     <tab><![CDATA[payments_gateways]]></tab>
 	<confirmUninstall><![CDATA[Сигурни ли сте, че искате да деинсталирате този модул?]]></confirmUninstall>

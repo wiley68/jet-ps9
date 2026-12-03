@@ -7,7 +7,7 @@
  * @Publisher: Avalon Ltd
  * @Publisher e-mail: home@avalonbg.com
  * @Owner: Avalon Ltd
- * @Version: 2.0.2
+ * @Version: 2.0.4
  */
 
 if (!defined('_PS_VERSION_')) {
@@ -62,6 +62,11 @@ require_once __DIR__ . '/src/Model/JetSubmissionLifecycle.php';
  */
 class Creditjet extends PaymentModule
 {
+    private const REGULAR_PAYMENT_NAME = 'PB Personal Finance';
+    private const CARD_PAYMENT_NAME = 'PB Personal Finance - in installments with a credit card';
+    private const REGULAR_PAYMENT_NAME_BG = 'ПБ Лични Финанси';
+    private const CARD_PAYMENT_NAME_BG = 'ПБ Лични Финанси - на вноски с кредитна карта';
+
     // Module constants
 
     /**
@@ -232,7 +237,7 @@ class Creditjet extends PaymentModule
     {
         $this->name = 'creditjet';
         $this->tab = 'payments_gateways';
-        $this->version = '2.0.2';
+        $this->version = '2.0.4';
         $this->author = 'Ilko Ivanov';
         $this->ps_versions_compliancy = ['min' => '9.0.0', 'max' => '9.99.99'];
         $this->bootstrap = true;
@@ -242,10 +247,29 @@ class Creditjet extends PaymentModule
 
         parent::__construct();
 
-        $this->displayName = $this->l('PB Personal Finance');
-        $this->displayName_card = $this->l('PB Personal Finance - in installments with a credit card');
-        $this->description = $this->l('Allows your customers to purchase goods on installments with PB Personal Finance');
-        $this->confirmUninstall = $this->l('Are you sure you want to uninstall this module?');
+        $locale = $this->context->language->locale ?? null;
+        $this->displayName = $this->trans(self::REGULAR_PAYMENT_NAME, [], 'Modules.Creditjet.Creditjet', $locale);
+        $this->displayName_card = $this->paymentMethodName(true, $this->context->language ?? null);
+        $this->description = $this->trans(
+            'Allows your customers to purchase goods on installments with PB Personal Finance',
+            [],
+            'Modules.Creditjet.Creditjet',
+            $locale
+        );
+        $this->confirmUninstall = $this->trans('Are you sure you want to uninstall this module?', [], 'Modules.Creditjet.Creditjet', $locale);
+
+        // PrestaShop can regenerate the localized XML before loading the module catalogue.
+        if (($this->context->language->iso_code ?? null) === 'bg') {
+            if ($this->displayName === self::REGULAR_PAYMENT_NAME) {
+                $this->displayName = self::REGULAR_PAYMENT_NAME_BG;
+            }
+            if ($this->description === 'Allows your customers to purchase goods on installments with PB Personal Finance') {
+                $this->description = 'Позволява на Вашите клиенти да закупуват стоки на изплащане чрез ПБ Лични Финанси';
+            }
+            if ($this->confirmUninstall === 'Are you sure you want to uninstall this module?') {
+                $this->confirmUninstall = 'Сигурни ли сте, че искате да деинсталирате този модул?';
+            }
+        }
 
         if ($this->active) {
             $eur = new Currency(Currency::getIdByIsoCode('EUR', (int) ($this->context->shop->id ?? 0)));
@@ -270,7 +294,8 @@ class Creditjet extends PaymentModule
     {
         $this->requireSingleShopLifecycle();
 
-        return parent::install()
+        return $this->invalidateMediaCache()
+            && parent::install()
             && $this->installDb()
             && JetOrderState::install()
             && $this->registerHooks()
@@ -308,6 +333,25 @@ class Creditjet extends PaymentModule
             && Configuration::updateValue('JET_VNOSKA', 1)
             && Configuration::updateValue('JET_STATUS_IN', 1)
             && $this->installButtonDesign();
+    }
+
+    private function invalidateMediaCache(): bool
+    {
+        $shop = $this->context->shop;
+        $shopId = (int) $shop->id;
+        $groupId = (int) $shop->id_shop_group;
+
+        // Use the native bundle versions so failed writes can stop installation before registration.
+        foreach (['PS_CCCJS_VERSION', 'PS_CCCCSS_VERSION'] as $key) {
+            $version = (int) Configuration::get($key, null, $groupId, $shopId);
+            if (!Configuration::updateValue($key, $version + 1, false, $groupId, $shopId)) {
+                $this->_errors[] = 'Неуспешно опресняване на кеша за JavaScript и CSS.';
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function installButtonDesign(): bool
@@ -725,13 +769,28 @@ class Creditjet extends PaymentModule
             $this->context->smarty->assign(['jet_vnoski' => $schemes[$channel]['calculation']['jet_vnoski']]);
             $option = new PaymentOption();
             $option->setModuleName($this->name . ($suffix ? 'card' : ''));
-            $option->setCallToActionText($suffix ? $this->displayName_card : $this->displayName);
+            $option->setCallToActionText($this->paymentMethodName($suffix === '_card', $cart->getAssociatedLanguage()));
             $option->setAction($action);
             $option->setForm($this->fetch('module:creditjet/views/templates/hook/jet_checkout' . $suffix . '.tpl'));
             $payment_options[] = $option;
         }
 
         return $payment_options;
+    }
+
+    public function paymentMethodName(bool $card, ?Language $language): string
+    {
+        $iso = $language->iso_code ?? 'en';
+        if ($iso === 'bg') {
+            return $card ? self::CARD_PAYMENT_NAME_BG : self::REGULAR_PAYMENT_NAME_BG;
+        }
+
+        $name = $card ? self::CARD_PAYMENT_NAME : self::REGULAR_PAYMENT_NAME;
+        if ($iso === 'en' || empty($language->locale)) {
+            return $name;
+        }
+
+        return $this->trans($name, [], 'Modules.Creditjet.Creditjet', $language->locale);
     }
 
     private function isOnePageCheckoutRequest(): bool

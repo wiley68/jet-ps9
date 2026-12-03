@@ -151,7 +151,8 @@ final class FixtureLifecycle
                 'id_cart' => $cartId, 'id_shop' => (int) $shop->id, 'id_customer' => $cart->id_customer, 'id_currency' => $currency,
                 'id_address_invoice' => $cart->id_address_invoice, 'id_address_delivery' => $cart->id_address_delivery,
                 'id_carrier' => $cart->virtual ? 0 : $carrier + (int) self::$failure['wrong_carrier'],
-                'reference' => $reference, 'module' => 'creditjet', 'total_paid_real' => $paid,
+                'reference' => $reference, 'module' => 'creditjet', 'id_lang' => $cart->id_lang, 'payment' => $method,
+                'total_paid_real' => $paid,
                 'current_state' => self::$failure['wrong_state'] ? 2 : $state, 'valid' => false, 'invoice_number' => 0,
                 'delivery_number' => 0, 'payments' => $paid ? [$paid] : [],
                 'detail' => array_map(static function (array $line): array {

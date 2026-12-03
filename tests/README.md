@@ -256,7 +256,7 @@ Open the `*-front-individual.html`, `*-front-ccc.html` and `woo-*-front.html` fi
 
 The same browser fixtures exercise automatic and manual Product/Cart down-payment refresh, stale responses, required Address, and active Checkout loaders in Regular and Card. The Checkout fixture blocks form network requests and records the browser's native form data. The separate `checkout-submission.cjs` regression passes the single authorized POST to the offline validation controller and checks cleanup after abort or completion without navigation.
 
-Run `checkout-ccc.php` with the extracted module directory as the second argument to verify packaged JS and CSS. The test seeds stale bundles at the existing asset paths and checks the updated bundles after a native cache version change. Use the approved clean installation and native cache refresh when accepting the ZIP.
+Run `checkout-ccc.php` with the extracted module directory as the second argument to verify packaged JS and CSS. The native reducer generates older bundles at the same asset paths. The test replaces the source bytes, confirms the old bundles are still selected, and exercises the module installation and its checked writes to both native CCC versions. The next reduction selects the new bundles. A failed write to either version is checked before module registration. Use a clean installation when accepting the ZIP.
 
 ## PS9-ALIGN-09-F01 One Page Checkout restriction
 

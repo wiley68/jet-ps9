@@ -356,7 +356,7 @@ final class JetNativeOrder
     {
         return $this->withCart($context, $cart, $customer, fn (): bool => JetNativeConfirmation::create(
             (int) $cart->id_shop, (int) $cart->id, $reference, fn (array $marker) => $this->module->validateOrder(
-                (int) $cart->id, $state, 0.0, $card ? $this->module->displayName_card : $this->module->displayName,
+                (int) $cart->id, $state, 0.0, $this->module->paymentMethodName($card, $cart->getAssociatedLanguage()),
                 null, $marker, (int) $cart->id_currency, false, $customer->secure_key, $context->shop, $reference
             )
         ));

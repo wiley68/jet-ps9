@@ -12,6 +12,9 @@ $operation = $case['operation'];
 $effective = $case['effective'];
 $cartCurrency = $case['cart'];
 Configuration::$settings['PS_CURRENCY_DEFAULT'] = Currency::IDS[$case['default']];
+if (isset($case['requestLanguage'])) {
+    $context->language = new Language($case['requestLanguage']);
+}
 $context->currency = new Currency(Currency::IDS[$effective] ?? Currency::IDS['EUR']);
 switch ($effective) {
     case 'missing':
@@ -41,6 +44,7 @@ if ($cartCurrency === 'missing') {
     $context->cart = null;
 } else {
     $context->cart->id_currency = Currency::IDS[$cartCurrency] ?? 0;
+    $context->cart->id_lang = $case['cartLanguage'] ?? $context->cart->id_lang;
     $context->cart->total = $financial['nativeAmount'] ?? $context->cart->total;
     $context->cart->products = $financial['products'] ?? null;
     $context->cart->totals = $financial['totals'] ?? [];
@@ -163,6 +167,17 @@ if (in_array($operation, ['lifecycle-probe', 'foreign-confirmation', 'counter-in
 
 if ($operation === 'install-restrictions') {
     $rendered = [$module->addCheckboxCurrencyRestrictionsForModule([1]), Creditjet::JET_MINPRICE];
+    return;
+}
+
+if ($operation === 'install-ccc') {
+    Configuration::$failedCccWrite = $case['failedCccWrite'] ?? null;
+    $rendered = [
+        'installed' => $module->install(),
+        'versions' => Configuration::getMultiple(['PS_CCCJS_VERSION', 'PS_CCCCSS_VERSION']),
+        'registrationCalls' => PaymentModule::$installCalls,
+        'errors' => $module->getErrors(),
+    ];
     return;
 }
 

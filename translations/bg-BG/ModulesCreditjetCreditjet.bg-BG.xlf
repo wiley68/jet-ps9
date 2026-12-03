@@ -36,11 +36,11 @@
       </trans-unit>
       <trans-unit id="805ce3edf6215c6fa2b0cbf128000f0d">
         <source>Allows your customers to purchase goods on installments with PB Personal Finance</source>
-        <target>Дава възможност на Вашите клиенти да закупуват стока на изплащане с ПБ Лични Финанси</target>
+        <target>Позволява на Вашите клиенти да закупуват стоки на изплащане чрез ПБ Лични Финанси</target>
       </trans-unit>
       <trans-unit id="bb8956c67b82c7444a80c6b2433dd8b4">
         <source>Are you sure you want to uninstall this module?</source>
-        <target>Сигурни ли сте, че искате да деинсталирате?</target>
+        <target>Сигурни ли сте, че искате да деинсталирате този модул?</target>
       </trans-unit>
       <trans-unit id="f57638d15fad8a1ff45b313e0f8b6612">
         <source>EUR currency must be enabled in the system.</source>

@@ -25,12 +25,12 @@ foreach (['AbstractAssetManager', 'JavascriptManager', 'StylesheetManager', 'JsM
 
 class Configuration
 {
-    public static int $version = 113;
+    public static array $versions = ['PS_CCCJS_VERSION' => 113, 'PS_CCCCSS_VERSION' => 57];
 
     public static function get(string $key): int
     {
-        expect(in_array($key, ['PS_CCCJS_VERSION', 'PS_CCCCSS_VERSION'], true), 'Unexpected CCC configuration key.');
-        return self::$version;
+        expect(array_key_exists($key, self::$versions), 'Unexpected CCC configuration key.');
+        return self::$versions[$key];
     }
 }
 
@@ -139,20 +139,54 @@ try {
     expect(str_contains(file_get_contents($checkoutCss['path']), 'RobotoCondensed-Variable.ttf'),
         'Checkout CCC bundle lacks the local font.');
 
-    $filesystem->dumpFile($current['path'], 'window.staleF01Fixture=true;');
-    $filesystem->dumpFile($checkoutCss['path'], '.staleF01Fixture{color:red}');
-    $staleJs = $reducer->reduceJs($assets)['bottom']['external']['bottom-js-ccc'];
-    $staleCss = $reducer->reduceCss($currentStyles)['external']['theme-ccc'];
-    expect(str_contains(file_get_contents($staleJs['path']), 'staleF01Fixture')
-        && str_contains(file_get_contents($staleCss['path']), 'staleF01Fixture'), 'Expected native same-version cache reuse.');
-    ++Configuration::$version;
+    // Generate the old cache from earlier contents at the exact same registered paths.
+    $installationReducer = new CccReducer("$root/install-cache/", $config, $filesystem);
+    $sharedScript = "$modulePath/js/creditjet_front.js";
+    $sharedStyle = "$modulePath/css/creditjet_financing.css";
+    $filesystem->dumpFile($sharedScript, 'window.earlierJetAsset=true;');
+    $filesystem->dumpFile($sharedStyle, '.earlierJetAsset{color:red}');
+    $staleJs = $installationReducer->reduceJs($assets)['bottom']['external']['bottom-js-ccc'];
+    $staleCss = $installationReducer->reduceCss($currentStyles)['external']['theme-ccc'];
+    $filesystem->copy("$moduleRoot/js/creditjet_front.js", $sharedScript, true);
+    $filesystem->copy("$moduleRoot/css/creditjet_financing.css", $sharedStyle, true);
+    expect($installationReducer->reduceJs($assets)['bottom']['external']['bottom-js-ccc']['uri'] === $staleJs['uri']
+        && $installationReducer->reduceCss($currentStyles)['external']['theme-ccc']['uri'] === $staleCss['uri']
+        && str_contains(file_get_contents($staleJs['path']), 'earlierJetAsset')
+        && str_contains(file_get_contents($staleCss['path']), 'earlierJetAsset'), 'Expected native same-version cache reuse.');
+    echo "PASS before installation: native CCC kept the old JS and CSS at the same paths after source replacement.\n";
+
+    $currency = ['default' => 'EUR', 'effective' => 'EUR', 'cart' => 'EUR'];
+    $installation = ['financial' => ['settings' => Configuration::$versions]];
+    $expectedVersions = ['PS_CCCJS_VERSION' => 114, 'PS_CCCCSS_VERSION' => 58];
+    foreach (array_keys(Configuration::$versions) as $key) {
+        $failed = runCurrencyCase('checkout-regular', $currency, 'install-ccc', $installation + ['failedCccWrite' => $key]);
+        expect($failed['rendered']['installed'] === false && $failed['rendered']['registrationCalls'] === 0
+            && $failed['rendered']['errors'] !== [] && $failed['rendered']['versions'][$key] === Configuration::$versions[$key],
+            "Installation reported success or registered the module after $key failed.");
+    }
+    $installed = runCurrencyCase('checkout-regular', $currency, 'install-ccc', $installation);
+    expect($installed['rendered'] === ['installed' => true, 'versions' => $expectedVersions, 'registrationCalls' => 1, 'errors' => []]
+        && array_slice($installed['writes'], 0, 2) === array_keys($expectedVersions), 'Fresh installation did not advance both CCC versions.');
+    Configuration::$versions = $installed['rendered']['versions'];
+    $freshJs = $installationReducer->reduceJs($assets)['bottom']['external']['bottom-js-ccc'];
+    $freshCss = $installationReducer->reduceCss($currentStyles)['external']['theme-ccc'];
+    expect($freshJs['uri'] !== $staleJs['uri'] && $freshCss['uri'] !== $staleCss['uri']
+        && str_contains(file_get_contents($freshJs['path']), 'data-jet-pending')
+        && str_contains(file_get_contents($freshCss['path']), 'RobotoCondensed-Variable.ttf')
+        && !str_contains(file_get_contents($freshJs['path']), 'earlierJetAsset')
+        && !str_contains(file_get_contents($freshCss['path']), 'earlierJetAsset')
+        && str_contains(file_get_contents($staleJs['path']), 'earlierJetAsset')
+        && str_contains(file_get_contents($staleCss['path']), 'earlierJetAsset'), 'Native CCC reused the obsolete bundle after installation.');
+    printf("PASS installation changed native CCC versions JS 113 to 114 and CSS 57 to 58. Bundles %s and %s serve current assets while old files remain.\n",
+        basename($freshJs['path']), basename($freshCss['path']));
+    echo "PASS installation stops before registration when either native CCC version write fails.\n";
+
     $current = $reducer->reduceJs($assets)['bottom']['external']['bottom-js-ccc'];
     $checkoutCss = $reducer->reduceCss($currentStyles)['external']['theme-ccc'];
     expect($current['uri'] !== $staleJs['uri'] && str_contains(file_get_contents($current['path']), 'clearSubmissionStatus')
         && $checkoutCss['uri'] !== $staleCss['uri']
         && str_contains(file_get_contents($checkoutCss['path']), 'jet_financial_message[data-jet-pending]'),
-        'Native cache refresh must serve the updated Checkout JS and CSS.');
-    echo "PASS native CCC refresh replaces same-path stale JavaScript and CSS with F01 assets.\n";
+        'Native cache invalidation must serve the current Checkout JS and CSS.');
     if ($directory !== false) {
         copy($current['path'], "$directory/checkout-ccc.js");
         copy($checkoutCss['path'], "$directory/checkout-ccc.css");
@@ -187,9 +221,11 @@ try {
         $script = $reducer->reduceJs($scripts)['bottom']['external']['bottom-js-ccc'];
         expect($old['uri'] !== $script['uri'] && str_contains(file_get_contents($script['path']), 'data-jet-pending'),
             "$page reused the ALIGN-07 JavaScript bundle.");
-        $process = proc_open(['node', __DIR__ . "/$test.cjs", $script['path']], [0 => ['pipe', 'r'], 1 => STDOUT, 2 => STDERR], $pipes);
+        $process = proc_open(['node', __DIR__ . "/$test.cjs", $script['path']], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR], $pipes);
         expect(is_resource($process), "Could not start the $page combined script test.");
         fclose($pipes[0]);
+        echo stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
         expect(proc_close($process) === 0, "The combined $page script failed its handler regression.");
         $directory = getenv('JET_VISUAL_HTML_DIR');
         if ($directory !== false) {
